@@ -124,6 +124,31 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["ownerId", "classKey", "completedIds", "memoMap", "updatedAt"]
+    },
+    "ClassroomConfig": {
+      "title": "Classroom Pinned Lesson & Inline Resource Overrides",
+      "description": "Teacher-managed pinned today's lesson, announcement, custom slide/Padlet links, and showcase overrides.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "pinnedLessonId": { "type": "string", "maxLength": 16 },
+        "pinnedNote": { "type": "string", "maxLength": 200 },
+        "lessonSlides": { "type": "object" },
+        "lessonPadlets": { "type": "object" },
+        "showcaseImages": { "type": "object" },
+        "showcaseDecks": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "pinnedLessonId",
+        "pinnedNote",
+        "lessonSlides",
+        "lessonPadlets",
+        "showcaseImages",
+        "showcaseDecks",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -146,6 +171,10 @@
     "/classProgress/{classKey}": {
       "schema": "ClassProgress",
       "description": "Teacher per-class 32-session progress tracking and lesson notes (teacher CRUD)."
+    },
+    "/classroomConfig/{configId}": {
+      "schema": "ClassroomConfig",
+      "description": "Teacher-managed pinned lesson and custom resource links (authenticated read, teacher write)."
     }
   }
 }

@@ -9,7 +9,7 @@ rules_version = '2';
 //   lessonId: string (required, size 1..16)
 //   lessonCode: string (required, size 1..32)
 //   weather: string (required, size 1..40)
-//   checks: list (required, size <= 5)
+//   checks: list of strings (required, size <= 5, each <= 120 chars)
 //   selfLevel: int (required, 1..3)
 //   learned: string (required, size 1..1500)
 //   felt: string (required, size <= 1500)
@@ -18,7 +18,7 @@ rules_version = '2';
 // - Collection counselingRequests/{requestId}:
 //   ownerId: string (required, immutable, == request.auth.uid on create, size <= 128)
 //   applicantType: string (required, '학생' or '학부모')
-//   studentId: string (required, size 1..10)
+//   studentId: string (required, 4-6 digits, size <= 10)
 //   grade, classNum: string (required, size 1..4)
 //   studentName: string (required, size 1..40)
 //   parentName: string (required, size <= 40)
@@ -38,21 +38,30 @@ rules_version = '2';
 //   teamName: string (required, size 1..80)
 //   title: string (required, size 1..120)
 //   hmw: string (required, size <= 600)
-//   whySteps: list (required, size <= 5)
-//   blocks: list (required, size <= 9)
+//   whySteps: list of strings (required, size <= 5, each <= 300 chars)
+//   blocks: list of strings (required, size <= 9, each <= 500 chars)
 //   updatedAt: string (required, size 1..40)
 // - Collection competencySurveys/{surveyId}:
 //   ownerId: string (required, immutable, == request.auth.uid on create, size <= 128)
 //   studentId: string (required, size 1..10)
 //   studentName: string (required, size 1..40)
-//   scores: list (required, size == 12)
-//   areaAverages: map (required, size <= 6)
+//   scores: list of 12 ints (required, each 1..5)
+//   areaAverages: map (required, allowed 4 Korean domain keys, numeric 1..5)
 //   createdAt: string (required, immutable, size 1..40)
 // - Collection classProgress/{classKey}:
 //   ownerId: string (required, immutable, size <= 128)
 //   classKey: string (required, immutable, == doc ID, size 1..20)
 //   completedIds: list (required, size <= 40)
 //   memoMap: map (required, size <= 40)
+//   updatedAt: string (required, size 1..40)
+// - Collection classroomConfig/{configId}:
+//   ownerId: string (required, immutable, size <= 128)
+//   pinnedLessonId: string (required, size <= 16)
+//   pinnedNote: string (required, size <= 200)
+//   lessonSlides: map (required, size <= 40)
+//   lessonPadlets: map (required, size <= 40)
+//   showcaseImages: map (required, size <= 20)
+//   showcaseDecks: map (required, size <= 20)
 //   updatedAt: string (required, size 1..40)
 //
 // Access Matrix:
@@ -61,6 +70,7 @@ rules_version = '2';
 // - workbenches: get/list: owner or teacher(admin); create: authenticated owner; update: owner (immutable ownerId); delete: owner or teacher(admin)
 // - competencySurveys: get/list: owner or teacher(admin); create: authenticated owner; update: owner (immutable ownerId, createdAt); delete: owner or teacher(admin)
 // - classProgress: get/list/create/update/delete: teacher(admin) only
+// - classroomConfig: get/list: authenticated users; create/update/delete: teacher(admin) only
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -70,12 +80,14 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated()
-        && request.auth.token.email == 'khukdr@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.get('email', '') == 'khukdr@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
     }
 
     function isDocOwner() {
-      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      return isAuthenticated()
+        && resource != null
+        && resource.data.get('ownerId', '') == request.auth.uid;
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -84,6 +96,47 @@ service cloud.firestore {
 
     function isValidString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList5(arr, maxLen) {
+      return arr is list
+        && arr.size() <= 5
+        && (arr.size() < 1 || isValidString(arr[0], 0, maxLen))
+        && (arr.size() < 2 || isValidString(arr[1], 0, maxLen))
+        && (arr.size() < 3 || isValidString(arr[2], 0, maxLen))
+        && (arr.size() < 4 || isValidString(arr[3], 0, maxLen))
+        && (arr.size() < 5 || isValidString(arr[4], 0, maxLen));
+    }
+
+    function isValidStringList9(arr, maxLen) {
+      return arr is list
+        && arr.size() <= 9
+        && (arr.size() < 1 || isValidString(arr[0], 0, maxLen))
+        && (arr.size() < 2 || isValidString(arr[1], 0, maxLen))
+        && (arr.size() < 3 || isValidString(arr[2], 0, maxLen))
+        && (arr.size() < 4 || isValidString(arr[3], 0, maxLen))
+        && (arr.size() < 5 || isValidString(arr[4], 0, maxLen))
+        && (arr.size() < 6 || isValidString(arr[5], 0, maxLen))
+        && (arr.size() < 7 || isValidString(arr[6], 0, maxLen))
+        && (arr.size() < 8 || isValidString(arr[7], 0, maxLen))
+        && (arr.size() < 9 || isValidString(arr[8], 0, maxLen));
+    }
+
+    function isScore1to5(v) {
+      return v is int && v >= 1 && v <= 5;
+    }
+
+    function isValidSurveyScores12(arr) {
+      return arr is list
+        && arr.size() == 12
+        && isScore1to5(arr[0]) && isScore1to5(arr[1]) && isScore1to5(arr[2])
+        && isScore1to5(arr[3]) && isScore1to5(arr[4]) && isScore1to5(arr[5])
+        && isScore1to5(arr[6]) && isScore1to5(arr[7]) && isScore1to5(arr[8])
+        && isScore1to5(arr[9]) && isScore1to5(arr[10]) && isScore1to5(arr[11]);
+    }
+
+    function isValidAreaAvg(m, key) {
+      return !(key in m) || (m[key] is number && m[key] >= 0 && m[key] <= 5);
     }
 
     function isValidReflection(data) {
@@ -107,7 +160,7 @@ service cloud.firestore {
         && isValidString(data.lessonId, 1, 16)
         && isValidString(data.lessonCode, 1, 32)
         && isValidString(data.weather, 1, 40)
-        && data.checks is list && data.checks.size() <= 5
+        && isValidStringList5(data.checks, 120)
         && data.selfLevel is int && data.selfLevel >= 1 && data.selfLevel <= 3
         && isValidString(data.learned, 1, 1500)
         && isValidString(data.felt, 0, 1500)
@@ -160,8 +213,8 @@ service cloud.firestore {
         && isValidString(data.teamName, 1, 80)
         && isValidString(data.title, 1, 120)
         && isValidString(data.hmw, 0, 600)
-        && data.whySteps is list && data.whySteps.size() <= 5
-        && data.blocks is list && data.blocks.size() <= 9
+        && isValidStringList5(data.whySteps, 300)
+        && isValidStringList9(data.blocks, 500)
         && isValidString(data.updatedAt, 1, 40);
     }
 
@@ -173,10 +226,16 @@ service cloud.firestore {
           'ownerId', 'studentId', 'studentName', 'scores', 'areaAverages', 'createdAt'
         ])
         && isValidString(data.ownerId, 1, 128)
-        && isValidString(data.studentId, 1, 10)
+        && isValidString(data.studentId, 4, 10)
+        && data.studentId.matches('^[0-9]{4,6}$')
         && isValidString(data.studentName, 1, 40)
-        && data.scores is list && data.scores.size() == 12
-        && data.areaAverages is map && data.areaAverages.keys().size() <= 6
+        && isValidSurveyScores12(data.scores)
+        && data.areaAverages is map
+        && data.areaAverages.keys().hasOnly(['기업가적 문제해결', '건설적 오류 태도', '회복탄력성', '진로적응성'])
+        && isValidAreaAvg(data.areaAverages, '기업가적 문제해결')
+        && isValidAreaAvg(data.areaAverages, '건설적 오류 태도')
+        && isValidAreaAvg(data.areaAverages, '회복탄력성')
+        && isValidAreaAvg(data.areaAverages, '진로적응성')
         && isValidString(data.createdAt, 1, 40);
     }
 
@@ -195,8 +254,28 @@ service cloud.firestore {
         && isValidString(data.updatedAt, 1, 40);
     }
 
+    function isValidClassroomConfig(data) {
+      return data.keys().hasAll([
+          'ownerId', 'pinnedLessonId', 'pinnedNote', 'lessonSlides',
+          'lessonPadlets', 'showcaseImages', 'showcaseDecks', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'pinnedLessonId', 'pinnedNote', 'lessonSlides',
+          'lessonPadlets', 'showcaseImages', 'showcaseDecks', 'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.pinnedLessonId, 0, 16)
+        && isValidString(data.pinnedNote, 0, 200)
+        && data.lessonSlides is map && data.lessonSlides.keys().size() <= 40
+        && data.lessonPadlets is map && data.lessonPadlets.keys().size() <= 40
+        && data.showcaseImages is map && data.showcaseImages.keys().size() <= 20
+        && data.showcaseDecks is map && data.showcaseDecks.keys().size() <= 20
+        && isValidString(data.updatedAt, 1, 40);
+    }
+
     match /reflections/{reflectionId} {
-      allow get, list: if isAdmin() || isDocOwner();
+      allow get: if isAdmin() || isDocOwner();
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidReflection(request.resource.data);
@@ -207,7 +286,8 @@ service cloud.firestore {
     }
 
     match /counselingRequests/{requestId} {
-      allow get, list: if isAdmin() || isDocOwner();
+      allow get: if isAdmin() || isDocOwner();
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == '접수대기'
@@ -222,7 +302,8 @@ service cloud.firestore {
     }
 
     match /workbenches/{workbenchId} {
-      allow get, list: if isAdmin() || isDocOwner();
+      allow get: if isAdmin() || isDocOwner();
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidWorkbench(request.resource.data);
@@ -233,7 +314,8 @@ service cloud.firestore {
     }
 
     match /competencySurveys/{surveyId} {
-      allow get, list: if isAdmin() || isDocOwner();
+      allow get: if isAdmin() || isDocOwner();
+      allow list: if isAdmin() || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidSurvey(request.resource.data);
@@ -243,6 +325,7 @@ service cloud.firestore {
       allow delete: if isAdmin() || isDocOwner();
     }
 
+    // Admin-only collections cap dynamic map/list cardinalities (<= 40 / <= 20) since CEL cannot iterate arbitrary map keys.
     match /classProgress/{classKey} {
       allow get, list: if isAdmin();
       allow create: if isAdmin()
@@ -253,6 +336,20 @@ service cloud.firestore {
         && request.resource.data.classKey == classKey
         && isValidClassProgress(request.resource.data)
         && areImmutableFieldsUnchanged(['ownerId', 'classKey']);
+      allow delete: if isAdmin();
+    }
+
+    match /classroomConfig/{configId} {
+      allow get: if isAdmin() || (isAuthenticated() && configId == 'main');
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && configId == 'main'
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidClassroomConfig(request.resource.data);
+      allow update: if isAdmin()
+        && configId == 'main'
+        && isValidClassroomConfig(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
       allow delete: if isAdmin();
     }
   }

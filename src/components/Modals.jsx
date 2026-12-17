@@ -4,15 +4,19 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Link2,
   Pause,
+  Pin,
   Play,
   RotateCcw,
+  Save,
   Sparkles,
   Timer,
   X
 } from 'lucide-react';
 import { copyToClipboard } from '../lib/korean';
-import { getLessonPadletUrl, getLessonSlideUrl, STAGES } from '../data/content';
+import { getLessonPadletUrl, getLessonSlideUrl, LESSONS, STAGES } from '../data/content';
+import { useApp } from '../context/AppContext';
 
 export function MindfulModal({ onClose }) {
   const [seconds, setSeconds] = useState(60);
@@ -123,7 +127,7 @@ const QR_TARGETS = [
     id: 'student',
     label: '학생 워크스페이스',
     param: '?student',
-    desc: '오늘의 수업·실습, 성찰 쓰기, 역량 진단, 상담 신청, 나의 성장 포트폴리오 5개 탭이 바로 열립니다.'
+    desc: '오늘의 수업·실습, 3단계 성찰 쓰기, 역량 진단, 상담 신청, 나의 성장 포트폴리오 5개 탭이 바로 열립니다.'
   },
   {
     id: 'parent',
@@ -135,7 +139,7 @@ const QR_TARGETS = [
     id: 'about',
     label: '대외 소개·쇼케이스',
     param: '?about',
-    desc: '권대륜 교사 프로필, 이커리어 6단계×연구모형, 학생 수상작 쇼케이스, EDventure 커뮤니티가 열립니다.'
+    desc: '권대륜 교사 전체 프로필, 이커리어 6단계×연구모형, 학생 수상작 쇼케이스, EDventure 커뮤니티가 열립니다.'
   },
   {
     id: 'teacher',
@@ -146,12 +150,19 @@ const QR_TARGETS = [
 ];
 
 export function QrModal({ onClose, onToast }) {
+  const { activePinnedLessonId } = useApp();
   const [selected, setSelected] = useState('student');
   const [qrUrl, setQrUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
+  const pinnedLesson = activePinnedLessonId
+    ? LESSONS.find((l) => l.id === activePinnedLessonId)
+    : null;
+
   const target = QR_TARGETS.find((t) => t.id === selected) || QR_TARGETS[0];
-  const fullUrl = `${window.location.origin}/${target.param}`;
+  const studentQuery = pinnedLesson ? `?student&lesson=${pinnedLesson.id}` : '?student';
+  const finalParam = selected === 'student' ? studentQuery : target.param;
+  const fullUrl = `${window.location.origin}/${finalParam}`;
 
   useEffect(() => {
     QRCode.toDataURL(fullUrl, {
@@ -199,6 +210,11 @@ export function QrModal({ onClose, onToast }) {
         </div>
 
         <div className="retro-card-soft" style={{ textAlign: 'center', padding: 20 }}>
+          {selected === 'student' && pinnedLesson && (
+            <div className="badge badge-gold" style={{ marginBottom: 12, padding: '6px 12px' }}>
+              <Pin size={13} /> 오늘 고정 수업 자동 연결: {pinnedLesson.code} · {pinnedLesson.title}
+            </div>
+          )}
           {qrUrl && (
             <img
               src={qrUrl}
@@ -241,7 +257,94 @@ export function QrModal({ onClose, onToast }) {
   );
 }
 
+export function LessonLinkEditModal({ lesson, classKey, onClose }) {
+  const { classroomConfig, saveLessonLinkOverride } = useApp();
+  const [slideUrl, setSlideUrl] = useState(
+    classroomConfig.lessonSlides?.[lesson.id] ?? getLessonSlideUrl(lesson)
+  );
+  const [padletUrl, setPadletUrl] = useState(
+    classroomConfig.lessonPadlets?.[lesson.id] ?? getLessonPadletUrl(lesson, classKey)
+  );
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const ok = await saveLessonLinkOverride(lesson.id, slideUrl, padletUrl);
+      if (ok) onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="차시 링크 간편 편집">
+      <form className="modal-panel stack-md" onSubmit={handleSave}>
+        <div className="flex-between">
+          <div className="flex-wrap">
+            <span className="pixel-tag">INLINE EDIT</span>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.2rem' }}>
+              {lesson.code} 슬라이드 · Padlet 링크 수정
+            </h2>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={onClose} aria-label="닫기">
+            <X size={16} />
+          </button>
+        </div>
+
+        <p className="text-sm muted" style={{ margin: 0 }}>
+          새 학년도 자료나 학급별 전용 링크를 코드 수정 없이 바로 반영할 수 있습니다. (비워두면 기본 링크로 복원)
+        </p>
+
+        <div className="field">
+          <label htmlFor="edit-slide-url">Canva 슬라이드 URL (https://...)</label>
+          <input
+            id="edit-slide-url"
+            type="url"
+            className="input"
+            placeholder="https://www.canva.com/design/..."
+            value={slideUrl}
+            onChange={(e) => setSlideUrl(e.target.value)}
+            maxLength={2048}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="edit-padlet-url">Padlet 보드 URL (https://...)</label>
+          <input
+            id="edit-padlet-url"
+            type="url"
+            className="input"
+            placeholder="https://padlet.com/..."
+            value={padletUrl}
+            onChange={(e) => setPadletUrl(e.target.value)}
+            maxLength={2048}
+          />
+        </div>
+
+        <div className="flex-wrap">
+          <button type="submit" className="btn btn-crimson" disabled={saving}>
+            <Save size={15} /> {saving ? '저장 중...' : '링크 저장하기'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setSlideUrl('');
+              setPadletUrl('');
+            }}
+          >
+            <Link2 size={15} /> 기본 링크로 초기화
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function LessonDetailModal({ lesson, mode, classKey, onClose, onToast }) {
+  const { classroomConfig } = useApp();
   const [timerSec, setTimerSec] = useState(300);
   const [timerOn, setTimerOn] = useState(false);
 
@@ -258,8 +361,8 @@ export function LessonDetailModal({ lesson, mode, classKey, onClose, onToast }) 
   if (!lesson) return null;
 
   const stageObj = STAGES.find((s) => s.code === lesson.stage) || STAGES[0];
-  const slideUrl = getLessonSlideUrl(lesson);
-  const padletUrl = getLessonPadletUrl(lesson, classKey);
+  const slideUrl = classroomConfig.lessonSlides?.[lesson.id] || getLessonSlideUrl(lesson);
+  const padletUrl = classroomConfig.lessonPadlets?.[lesson.id] || getLessonPadletUrl(lesson, classKey);
 
   const copyWorksheet = async () => {
     const text = `[${lesson.code}] ${lesson.title}\n\n■ 학습목표\n${lesson.goal}\n\n■ 1분 마음챙김\n${lesson.mindfulPrompt}\n\n■ 학생 활동 과제\n${lesson.wsTask}\n\n■ 교사 예시답안\n${lesson.wsAnswer}`;

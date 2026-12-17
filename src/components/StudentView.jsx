@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Award,
   BookOpen,
   ClipboardCheck,
@@ -7,6 +9,7 @@ import {
   ExternalLink,
   HeartHandshake,
   PenLine,
+  Pin,
   Printer,
   Send,
   Sparkles,
@@ -34,6 +37,8 @@ export default function StudentView() {
   const {
     user,
     showToast,
+    classroomConfig,
+    activePinnedLessonId,
     myReflections,
     myCounselings,
     myWorkbenches,
@@ -45,12 +50,16 @@ export default function StudentView() {
   } = useApp();
 
   const [tab, setTab] = useState('today');
-  const [todayLessonId, setTodayLessonId] = useState(LESSONS[0].id);
+  const [todayLessonId, setTodayLessonId] = useState(activePinnedLessonId || LESSONS[0].id);
 
-  // Reflection form state
+  // Reflection form + 3-Step Wizard state
+  const [reflMode, setReflMode] = useState('wizard'); // 'wizard' (default!) | 'full'
+  const [wizStep, setWizStep] = useState(1); // 1 | 2 | 3
+  const [wizDone, setWizDone] = useState(false);
+
   const [studentIdRaw, setStudentIdRaw] = useState('');
   const [studentName, setStudentName] = useState('');
-  const [lessonId, setLessonId] = useState(LESSONS[0].id);
+  const [lessonId, setLessonId] = useState(activePinnedLessonId || LESSONS[0].id);
   const [weather, setWeather] = useState(WEATHERS[0]);
   const [checks, setChecks] = useState([]);
   const [selfLevel, setSelfLevel] = useState(3);
@@ -59,6 +68,14 @@ export default function StudentView() {
   const [applyPlan, setApplyPlan] = useState('');
   const [coachPrompt, setCoachPrompt] = useState('');
   const [submittingRefl, setSubmittingRefl] = useState(false);
+
+  // Sync automatically whenever teacher pins a lesson!
+  useEffect(() => {
+    if (activePinnedLessonId) {
+      setTodayLessonId(activePinnedLessonId);
+      setLessonId(activePinnedLessonId);
+    }
+  }, [activePinnedLessonId]);
 
   // Competency Survey state (12 items, 1-5)
   const [surveyScores, setSurveyScores] = useState(() => Array(SV_ITEMS.length).fill(3));
@@ -79,6 +96,13 @@ export default function StudentView() {
     () => LESSONS.find((l) => l.id === todayLessonId) || LESSONS[0],
     [todayLessonId]
   );
+  const chosenReflectionLesson = useMemo(
+    () => LESSONS.find((l) => l.id === lessonId) || LESSONS[0],
+    [lessonId]
+  );
+
+  const todaySlideUrl = classroomConfig.lessonSlides?.[todayLesson.id] || getLessonSlideUrl(todayLesson);
+  const todayPadletUrl = classroomConfig.lessonPadlets?.[todayLesson.id] || getLessonPadletUrl(todayLesson, '');
 
   const areaAverages = useMemo(() => {
     const out = {};
@@ -115,6 +139,22 @@ export default function StudentView() {
     setCoachPrompt(questions.join('\n• '));
   };
 
+  const handleNextStep = () => {
+    if (wizStep === 1) {
+      if (!parsedId.grade || !studentName.trim()) {
+        showToast('5자리 학번(예: 20314)과 이름을 먼저 적어 주세요!');
+        return;
+      }
+      setWizStep(2);
+    } else if (wizStep === 2) {
+      if (!learned.trim()) {
+        showToast('오늘 배운 점을 한 줄 이상 적어 주세요!');
+        return;
+      }
+      setWizStep(3);
+    }
+  };
+
   const handleSubmitReflection = async (e) => {
     e.preventDefault();
     if (!parsedId.grade || !studentName.trim()) {
@@ -125,7 +165,6 @@ export default function StudentView() {
       showToast('배운 점을 한 줄 이상 작성해 주세요.');
       return;
     }
-    const chosenLesson = LESSONS.find((l) => l.id === lessonId) || LESSONS[0];
     setSubmittingRefl(true);
     try {
       const ok = await saveReflection({
@@ -134,8 +173,8 @@ export default function StudentView() {
         classNum: parsedId.classNum,
         number: parsedId.number,
         studentName: studentName.trim(),
-        lessonId: chosenLesson.id,
-        lessonCode: chosenLesson.code,
+        lessonId: chosenReflectionLesson.id,
+        lessonCode: chosenReflectionLesson.code,
         weather,
         checks,
         selfLevel,
@@ -148,6 +187,8 @@ export default function StudentView() {
         setFelt('');
         setApplyPlan('');
         setCoachPrompt('');
+        setWizStep(1);
+        setWizDone(true);
       }
     } finally {
       setSubmittingRefl(false);
@@ -202,7 +243,6 @@ export default function StudentView() {
     }
   };
 
-  // Earned stamps for Portfolio
   const earnedStamps = useMemo(() => {
     const earned = [];
     if (myReflections.length >= 1) earned.push(STAMPS[0]);
@@ -251,12 +291,17 @@ export default function StudentView() {
           <div className="flex-wrap" style={{ marginBottom: 4 }}>
             <span className="pixel-tag">STUDENT LAB</span>
             <span className="badge badge-green">쉬운 5단계 워크스페이스</span>
+            {activePinnedLessonId && (
+              <span className="badge badge-crimson">
+                <Pin size={12} /> 오늘 수업 자동 연결 ({todayLesson.code})
+              </span>
+            )}
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', margin: '0 0 4px' }}>
             안녕! 오늘도 나만의 작은 도전을 기록해 볼까?
           </h1>
           <p className="text-sm muted" style={{ margin: 0 }}>
-            아래에서 필요한 탭 하나만 고르면 됩니다. 저장 버튼을 누를 때 Google 계정으로 로그인하면 내 성장 포트폴리오에 자동으로 모입니다.
+            아래에서 필요한 탭 하나만 고르면 됩니다. 저장할 때 Google 로그인하면 내 성장 포트폴리오에 자동으로 모입니다.
           </p>
         </div>
       </section>
@@ -278,7 +323,10 @@ export default function StudentView() {
             role="tab"
             aria-selected={tab === 'reflection'}
             className={`subtab ${tab === 'reflection' ? 'active-green' : ''}`}
-            onClick={() => setTab('reflection')}
+            onClick={() => {
+              setTab('reflection');
+              setWizDone(false);
+            }}
           >
             <PenLine size={15} /> 성찰 쓰기 ({myReflections.length})
           </button>
@@ -318,6 +366,11 @@ export default function StudentView() {
           <div className="retro-card stack-md">
             <div className="flex-between">
               <div className="flex-wrap">
+                {activePinnedLessonId === todayLesson.id && (
+                  <span className="badge badge-crimson">
+                    <Pin size={12} /> 선생님이 고정한 오늘 수업
+                  </span>
+                )}
                 <span className="badge badge-ink">{todayLesson.code}</span>
                 <span className="badge badge-green">{todayLesson.stage} · {todayLesson.stageName}</span>
               </div>
@@ -328,7 +381,10 @@ export default function StudentView() {
                   className="select"
                   style={{ padding: '7px 10px', fontSize: '0.86rem' }}
                   value={todayLessonId}
-                  onChange={(e) => setTodayLessonId(e.target.value)}
+                  onChange={(e) => {
+                    setTodayLessonId(e.target.value);
+                    setLessonId(e.target.value);
+                  }}
                 >
                   {LESSONS.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -349,14 +405,22 @@ export default function StudentView() {
               <strong>1분 마음챙김:</strong> {todayLesson.mindfulPrompt}
             </div>
             <div className="flex-wrap">
-              <a href={getLessonSlideUrl(todayLesson)} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-crimson">
+              <a href={todaySlideUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-crimson">
                 <ExternalLink size={14} /> 수업 슬라이드 보기
               </a>
-              <a href={getLessonPadletUrl(todayLesson, '')} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-green">
+              <a href={todayPadletUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-green">
                 <ExternalLink size={14} /> 우리 반 Padlet 열기
               </a>
-              <button type="button" className="btn btn-sm btn-gold" onClick={() => setTab('reflection')}>
-                <PenLine size={14} /> 수업 마치고 성찰 쓰기 →
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                onClick={() => {
+                  setLessonId(todayLesson.id);
+                  setWizDone(false);
+                  setTab('reflection');
+                }}
+              >
+                <PenLine size={14} /> 수업 마치고 3단계 성찰 쓰기 →
               </button>
             </div>
           </div>
@@ -365,180 +429,477 @@ export default function StudentView() {
         </div>
       )}
 
-      {/* TAB 2: Student Reflection */}
+      {/* TAB 2: Student Reflection (v2.1 3-Step Card Wizard + Full Mode Toggle!) */}
       {tab === 'reflection' && (
         <div className="grid-2" style={{ alignItems: 'start' }}>
           <form className="retro-card stack-md" onSubmit={handleSubmitReflection}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.2rem', margin: 0 }}>
-              오늘의 자기주도 성찰 쓰기
-            </h2>
-
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="rf-sid">5자리 학번 (예: 20314)</label>
-                <input
-                  id="rf-sid"
-                  className="input"
-                  inputMode="numeric"
-                  placeholder="20314"
-                  value={studentIdRaw}
-                  onChange={(e) => setStudentIdRaw(e.target.value)}
-                  maxLength={5}
-                />
-                {parsedId.grade && (
-                  <span className="text-xs fw-700" style={{ color: 'var(--green)' }}>
-                    자동 인식: {parsedId.grade}학년 {parsedId.classNum}반 {parsedId.number}번
-                  </span>
-                )}
-              </div>
-              <div className="field">
-                <label htmlFor="rf-name">이름</label>
-                <input
-                  id="rf-name"
-                  className="input"
-                  placeholder="홍길동"
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  maxLength={40}
-                />
-              </div>
-            </div>
-
-            <div className="field">
-              <label htmlFor="rf-lesson">수업 차시</label>
-              <select
-                id="rf-lesson"
-                className="select"
-                value={lessonId}
-                onChange={(e) => setLessonId(e.target.value)}
-              >
-                {LESSONS.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.code} · {l.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label>오늘 나의 SEL 마음날씨</label>
+            <div className="flex-between">
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.2rem', margin: 0 }}>
+                오늘의 자기주도 성찰 쓰기
+              </h2>
               <div className="flex-wrap">
-                {WEATHERS.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    className={`btn btn-sm ${weather === w ? 'btn-gold' : ''}`}
-                    onClick={() => setWeather(w)}
-                  >
-                    {w}
+                <button
+                  type="button"
+                  className={`btn btn-sm ${reflMode === 'wizard' ? 'btn-green' : ''}`}
+                  onClick={() => {
+                    setReflMode('wizard');
+                    setWizDone(false);
+                  }}
+                >
+                  3단계 간편 쓰기
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${reflMode === 'full' ? 'btn-green' : ''}`}
+                  onClick={() => {
+                    setReflMode('full');
+                    setWizDone(false);
+                  }}
+                >
+                  한눈에 보기
+                </button>
+              </div>
+            </div>
+
+            {reflMode === 'wizard' && wizDone ? (
+              <div className="retro-card-soft stack-md" style={{ textAlign: 'center', background: 'var(--gold-soft)', padding: 26 }}>
+                <img
+                  src="/brand/mascot_cheer.png"
+                  alt="KDRAGON 성찰 완료 축하 마스코트"
+                  style={{ width: 120, height: 120, objectFit: 'contain', margin: '0 auto' }}
+                />
+                <h3 style={{ fontFamily: 'var(--font-display)', margin: 0, color: 'var(--crimson)' }}>
+                  성찰 저장 완료! 멋진 도전이었어요!
+                </h3>
+                <p className="text-sm muted" style={{ margin: 0 }}>
+                  기록한 성찰은 나의 성장 포트폴리오와 KDRAGON 스탬프에 자동으로 쌓였습니다.
+                </p>
+                <div className="flex-wrap" style={{ justifyContent: 'center' }}>
+                  <button type="button" className="btn btn-crimson" onClick={() => setTab('portfolio')}>
+                    <Award size={15} /> 성장 포트폴리오 보러 가기 →
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <label>자기주도 실천 체크</label>
-              <div className="flex-wrap">
-                {CHECKS.map((item) => (
-                  <label
-                    key={item}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      border: '1.5px solid var(--border-warm)',
-                      background: checks.includes(item) ? 'var(--green-soft)' : 'var(--bg-card)',
-                      cursor: 'pointer',
-                      fontSize: '0.84rem'
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setWizDone(false);
+                      setWizStep(1);
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checks.includes(item)}
-                      onChange={() => handleToggleCheck(item)}
-                    />
-                    {item}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <label>오늘 학습목표 자기평가</label>
-              <div className="flex-wrap">
-                {[
-                  [3, '★★★ 도달'],
-                  [2, '★★ 진행 중'],
-                  [1, '★ 도움 필요']
-                ].map(([lvl, label]) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    className={`btn btn-sm ${selfLevel === lvl ? 'btn-green' : ''}`}
-                    onClick={() => setSelfLevel(lvl)}
-                  >
-                    {label}
+                    새 성찰 또 쓰기
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <label htmlFor="rf-learned">1. 오늘 새롭게 배운 점 (필수)</label>
-              <textarea
-                id="rf-learned"
-                className="textarea"
-                placeholder="오늘 수업에서 알게 된 개념이나 친구들과 나눈 발견을 적어 보세요."
-                value={learned}
-                onChange={(e) => setLearned(e.target.value)}
-                maxLength={1500}
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="rf-felt">2. 활동하며 느낀 점 & 실수에서 찾은 배움</label>
-              <textarea
-                id="rf-felt"
-                className="textarea"
-                placeholder="어려웠던 순간이나 다시 시도해 보고 싶은 점을 솔직하게 적어 보세요."
-                value={felt}
-                onChange={(e) => setFelt(e.target.value)}
-                maxLength={1500}
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="rf-plan">3. 다음 시간 적용 계획</label>
-              <textarea
-                id="rf-plan"
-                className="textarea"
-                placeholder="다음 수업이나 일상에서 실천할 작은 행동 1가지를 적어 보세요."
-                value={applyPlan}
-                onChange={(e) => setApplyPlan(e.target.value)}
-                maxLength={1500}
-              />
-            </div>
-
-            <div className="flex-wrap">
-              <button type="button" className="btn btn-gold" onClick={handleAiCoach}>
-                <Sparkles size={15} /> KDRAGON AI 발문 코치
-              </button>
-              <button type="submit" className="btn btn-green" disabled={submittingRefl}>
-                <Send size={15} /> {submittingRefl ? '저장 중...' : '성찰 저장하기'}
-              </button>
-            </div>
-
-            {coachPrompt && (
-              <div className="coach-bubble">
-                <img src="/brand/mascot_coach.png" alt="KDRAGON 발문 코치 마스코트" className="coach-avatar" style={{ width: 68, height: 68 }} />
-                <div className="text-sm" style={{ whiteSpace: 'pre-line' }}>
-                  <strong>KDRAGON 발문 코치의 질문</strong>
-                  {'\n• '}
-                  {coachPrompt}
                 </div>
               </div>
+            ) : reflMode === 'wizard' ? (
+              <>
+                {/* Step Progress Pills */}
+                <div className="grid-3" style={{ gap: 8 }}>
+                  {[
+                    [1, '1단계 · 기본·날씨'],
+                    [2, '2단계 · 배움 쓰기'],
+                    [3, '3단계 · 체크·저장']
+                  ].map(([stepNo, label]) => (
+                    <button
+                      key={stepNo}
+                      type="button"
+                      onClick={() => {
+                        if (stepNo < wizStep) setWizStep(stepNo);
+                      }}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: 10,
+                        border: '2px solid var(--border-ink)',
+                        background:
+                          wizStep === stepNo
+                            ? 'var(--green)'
+                            : wizStep > stepNo
+                              ? 'var(--green-soft)'
+                              : 'var(--bg-sand)',
+                        color: wizStep === stepNo ? '#FFFDF8' : 'var(--ink)',
+                        fontWeight: 800,
+                        fontSize: '0.8rem',
+                        cursor: stepNo < wizStep ? 'pointer' : 'default'
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {wizStep === 1 && (
+                  <div className="stack-md">
+                    <div className="grid-2">
+                      <div className="field">
+                        <label htmlFor="rf-sid">5자리 학번 (예: 20314)</label>
+                        <input
+                          id="rf-sid"
+                          className="input"
+                          inputMode="numeric"
+                          placeholder="20314"
+                          value={studentIdRaw}
+                          onChange={(e) => setStudentIdRaw(e.target.value)}
+                          maxLength={5}
+                        />
+                        {parsedId.grade && (
+                          <span className="text-xs fw-700" style={{ color: 'var(--green)' }}>
+                            자동 인식: {parsedId.grade}학년 {parsedId.classNum}반 {parsedId.number}번
+                          </span>
+                        )}
+                      </div>
+                      <div className="field">
+                        <label htmlFor="rf-name">이름</label>
+                        <input
+                          id="rf-name"
+                          className="input"
+                          placeholder="홍길동"
+                          value={studentName}
+                          onChange={(e) => setStudentName(e.target.value)}
+                          maxLength={40}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="rf-lesson">수업 차시</label>
+                      <select
+                        id="rf-lesson"
+                        className="select"
+                        value={lessonId}
+                        onChange={(e) => setLessonId(e.target.value)}
+                      >
+                        {LESSONS.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.code} · {l.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label>오늘 나의 SEL 마음날씨는?</label>
+                      <div className="flex-wrap">
+                        {WEATHERS.map((w) => (
+                          <button
+                            key={w}
+                            type="button"
+                            className={`btn btn-sm ${weather === w ? 'btn-gold' : ''}`}
+                            onClick={() => setWeather(w)}
+                          >
+                            {w}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button type="button" className="btn btn-green" onClick={handleNextStep}>
+                      다음 단계 (2/3) <ArrowRight size={15} />
+                    </button>
+                  </div>
+                )}
+
+                {wizStep === 2 && (
+                  <div className="stack-md">
+                    <div className="field">
+                      <label htmlFor="rf-learned">1. 오늘 새롭게 배운 점 (필수)</label>
+                      <textarea
+                        id="rf-learned"
+                        className="textarea"
+                        placeholder="오늘 수업에서 알게 된 개념이나 친구들과 나눈 발견을 한두 줄로 적어 보세요."
+                        value={learned}
+                        onChange={(e) => setLearned(e.target.value)}
+                        maxLength={1500}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="rf-felt">2. 활동하며 느낀 점 & 실수에서 찾은 배움</label>
+                      <textarea
+                        id="rf-felt"
+                        className="textarea"
+                        placeholder="어려웠던 순간이나 다시 시도해 보고 싶은 점을 솔직하게 적어 보세요."
+                        value={felt}
+                        onChange={(e) => setFelt(e.target.value)}
+                        maxLength={1500}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="rf-plan">3. 다음 시간 적용 계획</label>
+                      <textarea
+                        id="rf-plan"
+                        className="textarea"
+                        placeholder="다음 수업이나 일상에서 실천할 작은 행동 1가지를 적어 보세요."
+                        value={applyPlan}
+                        onChange={(e) => setApplyPlan(e.target.value)}
+                        maxLength={1500}
+                      />
+                    </div>
+
+                    <button type="button" className="btn btn-gold btn-sm" onClick={handleAiCoach}>
+                      <Sparkles size={15} /> KDRAGON AI 발문 코치에게 질문 받기
+                    </button>
+
+                    {coachPrompt && (
+                      <div className="coach-bubble">
+                        <img src="/brand/mascot_coach.png" alt="KDRAGON 발문 코치 마스코트" className="coach-avatar" style={{ width: 64, height: 64 }} />
+                        <div className="text-sm" style={{ whiteSpace: 'pre-line' }}>
+                          <strong>KDRAGON 발문 코치의 질문</strong>
+                          {'\n• '}
+                          {coachPrompt}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex-between">
+                      <button type="button" className="btn" onClick={() => setWizStep(1)}>
+                        <ArrowLeft size={15} /> 이전
+                      </button>
+                      <button type="button" className="btn btn-green" onClick={handleNextStep}>
+                        마지막 단계 (3/3) <ArrowRight size={15} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {wizStep === 3 && (
+                  <div className="stack-md">
+                    <div className="field">
+                      <label>자기주도 실천 체크 (해당하는 것 모두 선택)</label>
+                      <div className="flex-wrap">
+                        {CHECKS.map((item) => (
+                          <label
+                            key={item}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              padding: '7px 11px',
+                              borderRadius: 8,
+                              border: '1.5px solid var(--border-warm)',
+                              background: checks.includes(item) ? 'var(--green-soft)' : 'var(--bg-card)',
+                              cursor: 'pointer',
+                              fontSize: '0.85rem'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checks.includes(item)}
+                              onChange={() => handleToggleCheck(item)}
+                            />
+                            {item}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label>오늘 학습목표 자기평가</label>
+                      <div className="flex-wrap">
+                        {[
+                          [3, '★★★ 도달'],
+                          [2, '★★ 진행 중'],
+                          [1, '★ 도움 필요']
+                        ].map(([lvl, label]) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            className={`btn btn-sm ${selfLevel === lvl ? 'btn-green' : ''}`}
+                            onClick={() => setSelfLevel(lvl)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="retro-card-soft text-xs stack-sm" style={{ background: 'var(--bg-sand)' }}>
+                      <strong>제출 전 미리보기</strong>
+                      <div>
+                        • {parsedId.grade}학년 {parsedId.classNum}반 {parsedId.number}번 {studentName} · {chosenReflectionLesson.code} · {weather}
+                      </div>
+                      <div>• 배운 점: {learned}</div>
+                    </div>
+
+                    <div className="flex-between">
+                      <button type="button" className="btn" onClick={() => setWizStep(2)}>
+                        <ArrowLeft size={15} /> 이전
+                      </button>
+                      <button type="submit" className="btn btn-crimson" disabled={submittingRefl}>
+                        <Send size={15} /> {submittingRefl ? '저장 중...' : '성찰 저장하고 스탬프 받기'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              /* Full-page classic form mode */
+              <>
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="rf-sid-full">5자리 학번 (예: 20314)</label>
+                    <input
+                      id="rf-sid-full"
+                      className="input"
+                      inputMode="numeric"
+                      placeholder="20314"
+                      value={studentIdRaw}
+                      onChange={(e) => setStudentIdRaw(e.target.value)}
+                      maxLength={5}
+                    />
+                    {parsedId.grade && (
+                      <span className="text-xs fw-700" style={{ color: 'var(--green)' }}>
+                        자동 인식: {parsedId.grade}학년 {parsedId.classNum}반 {parsedId.number}번
+                      </span>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="rf-name-full">이름</label>
+                    <input
+                      id="rf-name-full"
+                      className="input"
+                      placeholder="홍길동"
+                      value={studentName}
+                      onChange={(e) => setStudentName(e.target.value)}
+                      maxLength={40}
+                    />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="rf-lesson-full">수업 차시</label>
+                  <select
+                    id="rf-lesson-full"
+                    className="select"
+                    value={lessonId}
+                    onChange={(e) => setLessonId(e.target.value)}
+                  >
+                    {LESSONS.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.code} · {l.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>오늘 나의 SEL 마음날씨</label>
+                  <div className="flex-wrap">
+                    {WEATHERS.map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        className={`btn btn-sm ${weather === w ? 'btn-gold' : ''}`}
+                        onClick={() => setWeather(w)}
+                      >
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>자기주도 실천 체크</label>
+                  <div className="flex-wrap">
+                    {CHECKS.map((item) => (
+                      <label
+                        key={item}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '6px 10px',
+                          borderRadius: 8,
+                          border: '1.5px solid var(--border-warm)',
+                          background: checks.includes(item) ? 'var(--green-soft)' : 'var(--bg-card)',
+                          cursor: 'pointer',
+                          fontSize: '0.84rem'
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checks.includes(item)}
+                          onChange={() => handleToggleCheck(item)}
+                        />
+                        {item}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>오늘 학습목표 자기평가</label>
+                  <div className="flex-wrap">
+                    {[
+                      [3, '★★★ 도달'],
+                      [2, '★★ 진행 중'],
+                      [1, '★ 도움 필요']
+                    ].map(([lvl, label]) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        className={`btn btn-sm ${selfLevel === lvl ? 'btn-green' : ''}`}
+                        onClick={() => setSelfLevel(lvl)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="rf-learned-full">1. 오늘 새롭게 배운 점 (필수)</label>
+                  <textarea
+                    id="rf-learned-full"
+                    className="textarea"
+                    placeholder="오늘 수업에서 알게 된 개념이나 친구들과 나눈 발견을 적어 보세요."
+                    value={learned}
+                    onChange={(e) => setLearned(e.target.value)}
+                    maxLength={1500}
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="rf-felt-full">2. 활동하며 느낀 점 & 실수에서 찾은 배움</label>
+                  <textarea
+                    id="rf-felt-full"
+                    className="textarea"
+                    placeholder="어려웠던 순간이나 다시 시도해 보고 싶은 점을 솔직하게 적어 보세요."
+                    value={felt}
+                    onChange={(e) => setFelt(e.target.value)}
+                    maxLength={1500}
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="rf-plan-full">3. 다음 시간 적용 계획</label>
+                  <textarea
+                    id="rf-plan-full"
+                    className="textarea"
+                    placeholder="다음 수업이나 일상에서 실천할 작은 행동 1가지를 적어 보세요."
+                    value={applyPlan}
+                    onChange={(e) => setApplyPlan(e.target.value)}
+                    maxLength={1500}
+                  />
+                </div>
+
+                <div className="flex-wrap">
+                  <button type="button" className="btn btn-gold" onClick={handleAiCoach}>
+                    <Sparkles size={15} /> KDRAGON AI 발문 코치
+                  </button>
+                  <button type="submit" className="btn btn-green" disabled={submittingRefl}>
+                    <Send size={15} /> {submittingRefl ? '저장 중...' : '성찰 저장하기'}
+                  </button>
+                </div>
+
+                {coachPrompt && (
+                  <div className="coach-bubble">
+                    <img src="/brand/mascot_coach.png" alt="KDRAGON 발문 코치 마스코트" className="coach-avatar" style={{ width: 68, height: 68 }} />
+                    <div className="text-sm" style={{ whiteSpace: 'pre-line' }}>
+                      <strong>KDRAGON 발문 코치의 질문</strong>
+                      {'\n• '}
+                      {coachPrompt}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </form>
 
@@ -546,7 +907,7 @@ export default function StudentView() {
             <h3 style={{ margin: 0, fontSize: '1.08rem' }}>내가 저장한 성찰 기록 ({myReflections.length}건)</h3>
             {myReflections.length === 0 ? (
               <p className="text-sm muted" style={{ margin: 0 }}>
-                아직 저장된 성찰 기록이 없습니다. 왼쪽 양식을 작성하고 저장하면 내 성장 포트폴리오에 자동으로 쌓입니다.
+                아직 저장된 성찰 기록이 없습니다. 왼쪽 3단계 카드를 따라 작성하면 내 성장 포트폴리오에 자동으로 쌓입니다.
               </p>
             ) : (
               myReflections.map((r) => (
@@ -823,7 +1184,7 @@ export default function StudentView() {
         </div>
       )}
 
-      {/* TAB 5: NEW Killer Feature — Printable KDRAGON Student Growth Portfolio */}
+      {/* TAB 5: Printable KDRAGON Student Growth Portfolio */}
       {tab === 'portfolio' && (
         <section className="retro-card stack-lg" aria-label="나의 성장 포트폴리오">
           <div className="flex-between" style={{ borderBottom: '2.5px solid var(--crimson)', paddingBottom: 16 }}>

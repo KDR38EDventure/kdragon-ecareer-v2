@@ -4,12 +4,17 @@ import {
   CheckCircle2,
   Circle,
   Copy,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   Gift,
   Layers,
+  Link2,
   MonitorPlay,
+  Pin,
+  QrCode,
   Search,
   ShieldCheck,
   Sparkles,
@@ -33,19 +38,27 @@ import {
   STAGES
 } from '../data/content';
 import { copyToClipboard, formatKoreanDate } from '../lib/korean';
+import {
+  buildNeisSummaryText,
+  exportCounselingsCsv,
+  exportReflectionsCsv
+} from '../lib/export';
 import { useApp } from '../context/AppContext';
 import WorkbenchStudio from './WorkbenchStudio';
 
 const GRADES = ['1', '2', '3'];
 const CLASSES = ['1', '2', '3', '4', '5', '6'];
 
-export default function TeacherView({ onOpenLesson }) {
+export default function TeacherView({ onOpenLesson, onOpenEditLink, onOpenQr }) {
   const {
     user,
     isTeacher,
     signIn,
     showToast,
     classProgressMap,
+    classroomConfig,
+    activePinnedLessonId,
+    pinTodayLesson,
     toggleLessonDone,
     allReflections,
     allCounselings,
@@ -68,7 +81,10 @@ export default function TeacherView({ onOpenLesson }) {
   const [libKind, setLibKind] = useState('all');
   const [libQuery, setLibQuery] = useState('');
 
-  // Counseling memo drafts inside Teacher Dashboard
+  // Teacher Dashboard filters (Class / Lesson / Roster size for submission tracker)
+  const [dashClass, setDashClass] = useState('all');
+  const [dashLesson, setDashLesson] = useState('all');
+  const [rosterSize, setRosterSize] = useState(25);
   const [memoDrafts, setMemoDrafts] = useState({});
   const [statusDrafts, setStatusDrafts] = useState({});
 
@@ -76,6 +92,11 @@ export default function TeacherView({ onOpenLesson }) {
   const completedIds = classProgressMap[classKey]?.completedIds || [];
   const completedCount = completedIds.length;
   const pct = Math.round((completedCount / LESSONS.length) * 100);
+
+  const pinnedLesson = useMemo(
+    () => LESSONS.find((l) => l.id === activePinnedLessonId) || null,
+    [activePinnedLessonId]
+  );
 
   const filteredLessons = useMemo(() => {
     const q = queryText.trim().toLowerCase();
@@ -120,6 +141,27 @@ export default function TeacherView({ onOpenLesson }) {
     });
   }, [libKind, libQuery]);
 
+  // Dashboard filtered reflections
+  const dashReflections = useMemo(() => {
+    return allReflections.filter((r) => {
+      if (dashClass !== 'all' && `${r.grade}-${r.classNum}` !== dashClass) return false;
+      if (dashLesson !== 'all' && r.lessonId !== dashLesson) return false;
+      return true;
+    });
+  }, [allReflections, dashClass, dashLesson]);
+
+  // Class submission checker map (number -> studentName)
+  const submittedByNum = useMemo(() => {
+    const map = new Map();
+    dashReflections.forEach((r) => {
+      const n = Number(r.number);
+      if (n >= 1 && n <= 45) {
+        map.set(n, r.studentName || `${n}번`);
+      }
+    });
+    return map;
+  }, [dashReflections]);
+
   const handleGiftCopy = async (kind) => {
     const text =
       kind === 'schedule'
@@ -137,6 +179,12 @@ export default function TeacherView({ onOpenLesson }) {
     showToast(`${label}를 클립보드에 복사했습니다.`);
   };
 
+  const handleCopyNeis = async () => {
+    const text = buildNeisSummaryText(dashReflections, allWorkbenches, allSurveys);
+    await copyToClipboard(text);
+    showToast(`나이스(NEIS) 생기부 참고용 요약(${dashReflections.length}건 기준)을 복사했습니다.`);
+  };
+
   return (
     <div id="top" className="stack-lg">
       {/* Bright Retro Hero Banner */}
@@ -144,17 +192,17 @@ export default function TeacherView({ onOpenLesson }) {
         <div className="hero-grid">
           <div>
             <div className="flex-wrap" style={{ marginBottom: 8 }}>
-              <span className="pixel-tag">EST. 2026 · KDRAGON LAB</span>
+              <span className="pixel-tag">EST. 2026 · KDRAGON LAB V2.1</span>
               <span className="badge badge-green">연간 32차시 진로·기업가정신</span>
               <span className="badge badge-blue">이커리어 6단계 × CASEL SEL</span>
             </div>
             <h1 className="hero-title">
               교실에서 바로 여는<br />
-              진로·기업가정신 수업 허브 v2.0
+              진로·기업가정신 수업 허브
             </h1>
             <p className="hero-lead">
-              복잡한 스크롤 없이 <strong>교사·학생·학부모·소개</strong> 4가지 화면으로 나눴습니다.
-              32차시 지도안, 전자칠판 모드, 실습 스튜디오, 교사 관제실을 클릭 한 번으로 운영하세요.
+              <strong>오늘의 차시 1초 고정</strong>, <strong>3단계 간편 학생 성찰</strong>,
+              <strong> 생기부·CSV 원클릭 내보내기</strong>까지 — 교실 45분을 가장 간결하고 쉽게 운영하세요.
             </p>
             <div className="motto-strip">
               <img src="/brand/laurel.png" alt="" aria-hidden="true" style={{ width: 28, height: 'auto' }} />
@@ -220,6 +268,48 @@ export default function TeacherView({ onOpenLesson }) {
           </div>
         </div>
       </section>
+
+      {/* Pinned Today's Lesson Quick Strip */}
+      {pinnedLesson && (
+        <div
+          className="retro-card flex-between"
+          style={{
+            background: 'var(--gold-soft)',
+            borderColor: 'var(--crimson)',
+            padding: '14px 18px'
+          }}
+        >
+          <div className="flex-wrap">
+            <span className="badge badge-crimson">
+              <Pin size={13} /> 오늘의 고정 수업
+            </span>
+            <strong style={{ fontSize: '0.96rem' }}>
+              {pinnedLesson.code} · {pinnedLesson.title}
+            </strong>
+          </div>
+          <div className="flex-wrap">
+            <button
+              type="button"
+              className="btn btn-sm btn-crimson"
+              onClick={() => onOpenLesson(pinnedLesson, 'board', classKey)}
+            >
+              <MonitorPlay size={14} /> 전자칠판 열기
+            </button>
+            <button type="button" className="btn btn-sm btn-gold" onClick={onOpenQr}>
+              <QrCode size={14} /> 학생 QR 띄우기
+            </button>
+            {isTeacher && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => pinTodayLesson(pinnedLesson.id, pinnedLesson.code)}
+              >
+                고정 해제
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Teacher Sub-Navigation */}
       <div className="subnav-wrap">
@@ -423,9 +513,20 @@ export default function TeacherView({ onOpenLesson }) {
           <div className="grid-2">
             {filteredLessons.map((lesson) => {
               const isDone = completedIds.includes(lesson.id);
+              const isPinned = activePinnedLessonId === lesson.id;
               const badgeColor = LESSON_STAGE_COLORS[lesson.stage] || 'crimson';
+              const slideUrl = classroomConfig.lessonSlides?.[lesson.id] || getLessonSlideUrl(lesson);
+              const padletUrl = classroomConfig.lessonPadlets?.[lesson.id] || getLessonPadletUrl(lesson, classKey);
+              const hasCustomLink = Boolean(
+                classroomConfig.lessonSlides?.[lesson.id] || classroomConfig.lessonPadlets?.[lesson.id]
+              );
+
               return (
-                <article key={lesson.id} className={`lesson-card ${isDone ? 'is-done' : ''}`}>
+                <article
+                  key={lesson.id}
+                  className={`lesson-card ${isDone ? 'is-done' : ''}`}
+                  style={isPinned ? { borderColor: 'var(--crimson)', boxShadow: '4px 4px 0 var(--gold)' } : undefined}
+                >
                   <div className="flex-between">
                     <div className="flex-wrap">
                       <span className="badge badge-ink">{lesson.code}</span>
@@ -433,16 +534,27 @@ export default function TeacherView({ onOpenLesson }) {
                         {lesson.stage} · {lesson.stageName}
                       </span>
                       <span className="badge badge-green">SEL · {lesson.sel}</span>
+                      {hasCustomLink && <span className="badge badge-blue">맞춤 링크</span>}
                     </div>
 
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${isDone ? 'btn-green' : ''}`}
-                      onClick={() => toggleLessonDone(classKey, lesson.id)}
-                    >
-                      {isDone ? <CheckCircle2 size={15} /> : <Circle size={15} />}
-                      {isDone ? '수업완료' : '진도체크'}
-                    </button>
+                    <div className="flex-wrap">
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isPinned ? 'btn-gold' : ''}`}
+                        title="학생 QR 스캔 시 이 차시가 자동으로 열립니다"
+                        onClick={() => pinTodayLesson(lesson.id, lesson.code)}
+                      >
+                        <Pin size={14} /> {isPinned ? '고정됨' : '오늘 수업'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isDone ? 'btn-green' : ''}`}
+                        onClick={() => toggleLessonDone(classKey, lesson.id)}
+                      >
+                        {isDone ? <CheckCircle2 size={15} /> : <Circle size={15} />}
+                        {isDone ? '완료' : '진도'}
+                      </button>
+                    </div>
                   </div>
 
                   <h3 style={{ margin: 0, fontSize: '1.06rem', lineHeight: 1.38 }}>{lesson.title}</h3>
@@ -477,7 +589,7 @@ export default function TeacherView({ onOpenLesson }) {
                       <Sparkles size={14} /> Gems
                     </button>
                     <a
-                      href={getLessonSlideUrl(lesson)}
+                      href={slideUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-sm"
@@ -485,13 +597,22 @@ export default function TeacherView({ onOpenLesson }) {
                       <ExternalLink size={14} /> 슬라이드
                     </a>
                     <a
-                      href={getLessonPadletUrl(lesson, classKey)}
+                      href={padletUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-sm"
                     >
                       <ExternalLink size={14} /> Padlet
                     </a>
+                    {isTeacher && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => onOpenEditLink(lesson, classKey)}
+                      >
+                        <Link2 size={14} /> 링크 편집
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm btn-crimson"
@@ -519,7 +640,7 @@ export default function TeacherView({ onOpenLesson }) {
       {/* TAB 2: Workbench Studio */}
       {subTab === 'workbench' && <WorkbenchStudio />}
 
-      {/* TAB 3: Lecture/Team-Building Library & Open-Source Gift Box */}
+      {/* TAB 3: Library & Open-Source Gift Box */}
       {subTab === 'library' && (
         <section className="stack-lg">
           <div className="stack-md">
@@ -662,7 +783,7 @@ export default function TeacherView({ onOpenLesson }) {
         </section>
       )}
 
-      {/* TAB 4: Authenticated Teacher Control Center (Replaces Client-Side PIN!) */}
+      {/* TAB 4: Authenticated Teacher Control Center (v2.1 CSV/NEIS Export + Submission Tracker!) */}
       {subTab === 'dashboard' && (
         <section className="stack-lg" aria-label="교사 관제실">
           {!isTeacher ? (
@@ -676,7 +797,7 @@ export default function TeacherView({ onOpenLesson }) {
                 교사 계정 인증이 필요합니다
               </h2>
               <p className="text-sm muted" style={{ maxWidth: 520, margin: '0 auto 18px' }}>
-                v2에서는 학생의 학번·성찰·상담 개인정보를 안전하게 보호하기 위해 4자리 PIN 대신
+                학생의 학번·성찰·상담 개인정보를 안전하게 보호하기 위해
                 <strong> 담당 교사 Google 계정 인증</strong>으로 교사 관제실을 보호합니다.
               </p>
               {user ? (
@@ -715,6 +836,136 @@ export default function TeacherView({ onOpenLesson }) {
                   <div className="fw-800" style={{ fontSize: '1.8rem', color: 'var(--blue)' }}>
                     {allSurveys.length}건
                   </div>
+                </div>
+              </div>
+
+              {/* NEW v2.1: One-Click NEIS/CSV Export & Class Submission Board */}
+              <div className="retro-card stack-md" style={{ background: 'var(--gold-soft)' }}>
+                <div className="flex-between">
+                  <div>
+                    <span className="pixel-tag">NEIS & CLASS TRACKER</span>
+                    <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem', margin: '4px 0 0' }}>
+                      학급별 제출·미제출 한눈에 보기 & 생기부·CSV 내보내기
+                    </h3>
+                  </div>
+                  <div className="flex-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-green btn-sm"
+                      onClick={() => {
+                        exportReflectionsCsv(dashReflections, dashClass === 'all' ? '전체' : `${dashClass}반`);
+                        showToast('엑셀(CSV) 성찰 기록을 다운로드했습니다.');
+                      }}
+                    >
+                      <FileSpreadsheet size={15} /> 성찰 엑셀(CSV)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-crimson btn-sm"
+                      onClick={handleCopyNeis}
+                    >
+                      <Copy size={15} /> 나이스(NEIS) 생기부 요약 복사
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-blue btn-sm"
+                      onClick={() => {
+                        exportCounselingsCsv(allCounselings);
+                        showToast('상담 내역 엑셀(CSV)을 다운로드했습니다.');
+                      }}
+                    >
+                      <Download size={15} /> 상담 CSV
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-wrap">
+                  <label htmlFor="dash-class" className="text-xs fw-800">학급:</label>
+                  <select
+                    id="dash-class"
+                    className="select"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
+                    value={dashClass}
+                    onChange={(e) => setDashClass(e.target.value)}
+                  >
+                    <option value="all">전체 학급</option>
+                    {GRADES.flatMap((g) =>
+                      CLASSES.map((c) => (
+                        <option key={`${g}-${c}`} value={`${g}-${c}`}>
+                          {g}학년 {c}반
+                        </option>
+                      ))
+                    )}
+                  </select>
+
+                  <label htmlFor="dash-lesson" className="text-xs fw-800">차시:</label>
+                  <select
+                    id="dash-lesson"
+                    className="select"
+                    style={{ width: 'auto', maxWidth: 260, padding: '6px 10px', fontSize: '0.84rem' }}
+                    value={dashLesson}
+                    onChange={(e) => setDashLesson(e.target.value)}
+                  >
+                    <option value="all">전체 32차시</option>
+                    {LESSONS.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.code} · {l.title}
+                      </option>
+                    ))}
+                  </select>
+
+                  <label htmlFor="dash-roster" className="text-xs fw-800">학급 인원:</label>
+                  <input
+                    id="dash-roster"
+                    type="number"
+                    className="input"
+                    min={5}
+                    max={40}
+                    style={{ width: 76, padding: '6px 8px', fontSize: '0.84rem' }}
+                    value={rosterSize}
+                    onChange={(e) => setRosterSize(Math.min(40, Math.max(5, Number(e.target.value) || 25)))}
+                  />
+                  <span className="badge badge-green">제출 {submittedByNum.size}명</span>
+                  <span className="badge badge-crimson">
+                    미제출 {Math.max(0, rosterSize - submittedByNum.size)}명
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))',
+                    gap: 8,
+                    background: 'var(--bg-card)',
+                    padding: 12,
+                    borderRadius: 12,
+                    border: '2px solid var(--border-ink)'
+                  }}
+                >
+                  {Array.from({ length: rosterSize }, (_, i) => i + 1).map((num) => {
+                    const name = submittedByNum.get(num);
+                    return (
+                      <div
+                        key={num}
+                        title={name ? `${num}번 ${name} 제출 완료` : `${num}번 미제출`}
+                        style={{
+                          padding: '6px 4px',
+                          borderRadius: 8,
+                          textAlign: 'center',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          border: name ? '2px solid var(--green)' : '1.5px dashed var(--crimson)',
+                          background: name ? 'var(--green-soft)' : 'var(--crimson-soft)',
+                          color: name ? 'var(--green)' : 'var(--crimson)'
+                        }}
+                      >
+                        <div>{num}번 {name ? '✓' : ''}</div>
+                        <div style={{ fontSize: '0.68rem', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {name || '미제출'}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -789,14 +1040,16 @@ export default function TeacherView({ onOpenLesson }) {
                 )}
               </div>
 
-              {/* Recent Reflections & Canvases */}
+              {/* Recent Reflections & C-Level Guide */}
               <div className="grid-2" style={{ alignItems: 'start' }}>
                 <div className="retro-card stack-sm">
-                  <h3 style={{ margin: 0, fontSize: '1.05rem' }}>최근 학생 성찰 ({allReflections.length}건)</h3>
-                  {allReflections.length === 0 ? (
-                    <p className="text-sm muted">아직 제출된 성찰 기록이 없습니다.</p>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem' }}>
+                    필터된 학생 성찰 ({dashReflections.length}건)
+                  </h3>
+                  {dashReflections.length === 0 ? (
+                    <p className="text-sm muted">조건에 맞는 성찰 기록이 없습니다.</p>
                   ) : (
-                    allReflections.slice(0, 8).map((r) => (
+                    dashReflections.slice(0, 10).map((r) => (
                       <div key={r.id} className="retro-card-soft text-sm">
                         <div className="flex-between" style={{ marginBottom: 4 }}>
                           <strong>

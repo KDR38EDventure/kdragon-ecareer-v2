@@ -26,6 +26,16 @@ import {
 
 const AppContext = createContext(null);
 
+const EMPTY_CLASSROOM_CONFIG = {
+  pinnedLessonId: '',
+  pinnedNote: '',
+  lessonSlides: {},
+  lessonPadlets: {},
+  showcaseImages: {},
+  showcaseDecks: {},
+  updatedAt: ''
+};
+
 function detectInitialRole() {
   const params = new URLSearchParams(window.location.search);
   if (params.has('student') || params.get('mode') === 'student') return 'student';
@@ -34,11 +44,18 @@ function detectInitialRole() {
   return 'teacher';
 }
 
+function detectInitialLessonParam() {
+  const params = new URLSearchParams(window.location.search);
+  const l = params.get('lesson') || '';
+  return /^[0-9]-[0-9]{2}$/.test(l) ? l : '';
+}
+
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [authFallback, setAuthFallback] = useState(false);
   const [role, setRoleState] = useState(detectInitialRole);
+  const [urlLessonId] = useState(detectInitialLessonParam);
   const [boardDark, setBoardDark] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const toastTimer = useRef(null);
@@ -52,6 +69,7 @@ export function AppProvider({ children }) {
   const [mySurveys, setMySurveys] = useState([]);
   const [allSurveys, setAllSurveys] = useState([]);
   const [classProgressMap, setClassProgressMap] = useState({});
+  const [classroomConfig, setClassroomConfig] = useState(EMPTY_CLASSROOM_CONFIG);
 
   const isTeacher = useMemo(() => isTeacherUser(user), [user]);
 
@@ -106,12 +124,28 @@ export function AppProvider({ children }) {
         setMySurveys([]);
         setAllSurveys([]);
         setClassProgressMap({});
+        setClassroomConfig(EMPTY_CLASSROOM_CONFIG);
         return;
       }
 
       setAuthFallback(false);
       const uid = currentUser.uid;
       const teacher = isTeacherUser(currentUser);
+
+      // Shared classroomConfig/main (authenticated read, teacher-only write)
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'classroomConfig', 'main'),
+          (snap) => {
+            if (snap.exists()) {
+              setClassroomConfig({ ...EMPTY_CLASSROOM_CONFIG, ...snap.data() });
+            } else {
+              setClassroomConfig(EMPTY_CLASSROOM_CONFIG);
+            }
+          },
+          (err) => handleFirestoreError(err, OperationType.GET, 'classroomConfig/main')
+        )
+      );
 
       // Owner-scoped listeners (matches firestore.rules ownerId == request.auth.uid)
       unsubs.push(
@@ -246,7 +280,7 @@ export function AppProvider({ children }) {
     } catch (err) {
       if (isEmbeddedIframe() || isPopupFallbackError(err)) {
         setAuthFallback(true);
-        showToast('팝업이 차단되었습니다. 상단의 "새 창에서 로그인" 버튼을 눌러 주세요.');
+        showToast('팝업이 차단되었습니다. 상단의 "Open in Browser to Sign In" 버튼을 눌러 주세요.');
       } else {
         showToast('로그인 중 오류가 발생했습니다. 다시 시도해 주세요.');
       }
@@ -264,7 +298,78 @@ export function AppProvider({ children }) {
     showToast('안전하게 로그아웃했습니다.');
   };
 
-  // --- Firestore Write Operations (always authenticated, never localStorage fallback) ---
+  // --- Classroom Config Writes (Teacher Only) ---
+  const updateClassroomConfig = async (patch, successMessage) => {
+    const activeUser = await requireAuth();
+    if (!activeUser || !isTeacherUser(activeUser)) {
+      showToast('교사 계정(khukdr@gmail.com)으로 로그인해야 설정을 저장할 수 있습니다.');
+      return false;
+    }
+    const next = {
+      ownerId: activeUser.uid,
+      pinnedLessonId: String(patch.pinnedLessonId ?? classroomConfig.pinnedLessonId ?? '').slice(0, 16),
+      pinnedNote: String(patch.pinnedNote ?? classroomConfig.pinnedNote ?? '').slice(0, 200),
+      lessonSlides: patch.lessonSlides ?? classroomConfig.lessonSlides ?? {},
+      lessonPadlets: patch.lessonPadlets ?? classroomConfig.lessonPadlets ?? {},
+      showcaseImages: patch.showcaseImages ?? classroomConfig.showcaseImages ?? {},
+      showcaseDecks: patch.showcaseDecks ?? classroomConfig.showcaseDecks ?? {},
+      updatedAt: new Date().toISOString()
+    };
+    try {
+      await setDoc(doc(db, 'classroomConfig', 'main'), next);
+      if (successMessage) showToast(successMessage);
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'classroomConfig/main');
+    }
+  };
+
+  const pinTodayLesson = async (lessonId, lessonCode = '', note = '') => {
+    const isUnpin = classroomConfig.pinnedLessonId === lessonId && !note;
+    return updateClassroomConfig(
+      {
+        pinnedLessonId: isUnpin ? '' : lessonId,
+        pinnedNote: isUnpin ? '' : note
+      },
+      isUnpin
+        ? '오늘의 차시 고정을 해제했습니다.'
+        : `${lessonCode || lessonId}를 오늘의 수업으로 고정했습니다! 수업 QR에도 자동 반영됩니다.`
+    );
+  };
+
+  const saveLessonLinkOverride = async (lessonId, slideUrl, padletUrl) => {
+    const nextSlides = { ...(classroomConfig.lessonSlides || {}) };
+    const nextPadlets = { ...(classroomConfig.lessonPadlets || {}) };
+    const cleanSlide = String(slideUrl || '').trim().slice(0, 2048);
+    const cleanPadlet = String(padletUrl || '').trim().slice(0, 2048);
+    if (cleanSlide) nextSlides[lessonId] = cleanSlide;
+    else delete nextSlides[lessonId];
+    if (cleanPadlet) nextPadlets[lessonId] = cleanPadlet;
+    else delete nextPadlets[lessonId];
+
+    return updateClassroomConfig(
+      { lessonSlides: nextSlides, lessonPadlets: nextPadlets },
+      `${lessonId} 차시 링크를 저장했습니다.`
+    );
+  };
+
+  const saveShowcaseOverride = async (showcaseId, imageUrl, deckUrl) => {
+    const nextImages = { ...(classroomConfig.showcaseImages || {}) };
+    const nextDecks = { ...(classroomConfig.showcaseDecks || {}) };
+    const cleanImg = String(imageUrl || '').trim().slice(0, 2048);
+    const cleanDeck = String(deckUrl || '').trim().slice(0, 2048);
+    if (cleanImg) nextImages[showcaseId] = cleanImg;
+    else delete nextImages[showcaseId];
+    if (cleanDeck) nextDecks[showcaseId] = cleanDeck;
+    else delete nextDecks[showcaseId];
+
+    return updateClassroomConfig(
+      { showcaseImages: nextImages, showcaseDecks: nextDecks },
+      '쇼케이스 사진·자료 링크를 업데이트했습니다.'
+    );
+  };
+
+  // --- Student / Parent / Teacher Domain Writes ---
   const saveReflection = async (payload) => {
     const activeUser = await requireAuth();
     if (!activeUser) return false;
@@ -287,7 +392,7 @@ export function AppProvider({ children }) {
     };
     try {
       await addDoc(collection(db, 'reflections'), docData);
-      showToast('성찰 기록이 안전하게 저장되었습니다.');
+      showToast('성찰 기록이 안전하게 저장되었습니다! 성장 포트폴리오를 확인해 보세요.');
       return true;
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'reflections');
@@ -438,28 +543,7 @@ export function AppProvider({ children }) {
     }
   };
 
-  const saveLessonMemo = async (classKey, lessonId, memoText) => {
-    const activeUser = await requireAuth();
-    if (!activeUser || !isTeacherUser(activeUser)) {
-      showToast('수업 메모 저장은 교사 계정으로 로그인해야 합니다.');
-      return;
-    }
-    const safeKey = String(classKey || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || 'default';
-    const current = classProgressMap[safeKey] || { completedIds: [], memoMap: {} };
-    const nextMemoMap = { ...(current.memoMap || {}), [lessonId]: String(memoText || '').slice(0, 400) };
-    try {
-      await setDoc(doc(db, 'classProgress', safeKey), {
-        ownerId: activeUser.uid,
-        classKey: safeKey,
-        completedIds: current.completedIds || [],
-        memoMap: nextMemoMap,
-        updatedAt: new Date().toISOString()
-      });
-      showToast('차시 메모를 저장했습니다.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `classProgress/${safeKey}`);
-    }
-  };
+  const activePinnedLessonId = urlLessonId || classroomConfig.pinnedLessonId || '';
 
   const value = {
     user,
@@ -490,6 +574,11 @@ export function AppProvider({ children }) {
     mySurveys,
     allSurveys,
     classProgressMap,
+    classroomConfig,
+    activePinnedLessonId,
+    pinTodayLesson,
+    saveLessonLinkOverride,
+    saveShowcaseOverride,
     saveReflection,
     deleteReflection,
     saveCounseling,
@@ -497,8 +586,7 @@ export function AppProvider({ children }) {
     saveWorkbench,
     deleteWorkbench,
     saveSurvey,
-    toggleLessonDone,
-    saveLessonMemo
+    toggleLessonDone
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

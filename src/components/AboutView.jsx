@@ -90,13 +90,17 @@ const MASCOT_GALLERY = [
 ];
 
 export default function AboutView() {
-  const { showToast } = useApp();
+  const { showToast, isTeacher, classroomConfig, saveShowcaseOverride } = useApp();
   const [tab, setTab] = useState('profile');
   const [profileSection, setProfileSection] = useState('career');
   const [langMode, setLangMode] = useState('school');
   const [bioKind, setBioKind] = useState('short');
   const [pvIdx, setPvIdx] = useState(0);
   const [activeStage, setActiveStage] = useState(1);
+  const [editingShowcaseId, setEditingShowcaseId] = useState(null);
+  const [scImgDraft, setScImgDraft] = useState('');
+  const [scDeckDraft, setScDeckDraft] = useState('');
+  const [savingSc, setSavingSc] = useState(false);
 
   const stage = STAGES.find((s) => s.stageNum === activeStage) || STAGES[0];
   const activeVars = STAGE_VARS[activeStage] || [];
@@ -597,29 +601,103 @@ export default function AboutView() {
           </div>
 
           <div className="grid-3">
-            {FEATURED_SHOWCASES.map((item) => (
-              <article key={item.id} className="retro-card stack-sm">
-                <img src={item.image} alt={item.title} className="showcase-thumb" />
-                <div className="flex-between">
-                  <span className="badge badge-crimson">{item.stageTag}</span>
-                  <span className="text-xs muted">{item.period}</span>
-                </div>
-                <h3 style={{ margin: '4px 0', fontSize: '1.08rem' }}>{item.title}</h3>
-                <div className="text-xs fw-700" style={{ color: 'var(--green)' }}>{item.badge}</div>
-                <p className="text-sm muted" style={{ margin: 0 }}>{item.desc}</p>
-                {item.url && (
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-sm btn-gold"
-                    style={{ marginTop: 'auto' }}
-                  >
-                    <ExternalLink size={14} /> 발표 자료 보기
-                  </a>
-                )}
-              </article>
-            ))}
+            {FEATURED_SHOWCASES.map((item) => {
+              const imgSrc = classroomConfig.showcaseImages?.[item.id] || item.image;
+              const deckUrl = classroomConfig.showcaseDecks?.[item.id] || item.url;
+              const isEditing = editingShowcaseId === item.id;
+              return (
+                <article key={item.id} className="retro-card stack-sm">
+                  <img src={imgSrc} alt={item.title} className="showcase-thumb" />
+                  <div className="flex-between">
+                    <span className="badge badge-crimson">{item.stageTag}</span>
+                    <span className="text-xs muted">{item.period}</span>
+                  </div>
+                  <h3 style={{ margin: '4px 0', fontSize: '1.08rem' }}>{item.title}</h3>
+                  <div className="text-xs fw-700" style={{ color: 'var(--green)' }}>{item.badge}</div>
+                  <p className="text-sm muted" style={{ margin: 0 }}>{item.desc}</p>
+
+                  {isEditing ? (
+                    <div className="retro-card-soft stack-sm" style={{ background: 'var(--bg-sand)', padding: 10 }}>
+                      <div className="field">
+                        <label htmlFor={`sc-img-${item.id}`} className="text-xs">사진 URL (비우면 기본 일러스트)</label>
+                        <input
+                          id={`sc-img-${item.id}`}
+                          type="url"
+                          className="input text-xs"
+                          placeholder="https://..."
+                          value={scImgDraft}
+                          onChange={(e) => setScImgDraft(e.target.value)}
+                          maxLength={2048}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`sc-deck-${item.id}`} className="text-xs">발표 자료 링크</label>
+                        <input
+                          id={`sc-deck-${item.id}`}
+                          type="url"
+                          className="input text-xs"
+                          placeholder="https://www.canva.com/..."
+                          value={scDeckDraft}
+                          onChange={(e) => setScDeckDraft(e.target.value)}
+                          maxLength={2048}
+                        />
+                      </div>
+                      <div className="flex-wrap">
+                        <button
+                          type="button"
+                          className="btn btn-crimson btn-sm"
+                          disabled={savingSc}
+                          onClick={async () => {
+                            setSavingSc(true);
+                            try {
+                              const ok = await saveShowcaseOverride(item.id, scImgDraft, scDeckDraft);
+                              if (ok) setEditingShowcaseId(null);
+                            } finally {
+                              setSavingSc(false);
+                            }
+                          }}
+                        >
+                          {savingSc ? '저장 중...' : '저장'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setEditingShowcaseId(null)}
+                        >
+                          취소
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex-wrap" style={{ marginTop: 'auto' }}>
+                      {deckUrl && (
+                        <a
+                          href={deckUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-gold"
+                        >
+                          <ExternalLink size={14} /> 발표 자료 보기
+                        </a>
+                      )}
+                      {isTeacher && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => {
+                            setEditingShowcaseId(item.id);
+                            setScImgDraft(classroomConfig.showcaseImages?.[item.id] || '');
+                            setScDeckDraft(classroomConfig.showcaseDecks?.[item.id] || item.url || '');
+                          }}
+                        >
+                          사진·링크 편집
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
 
           <div className="retro-card stack-md">
