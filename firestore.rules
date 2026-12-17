@@ -1,0 +1,259 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection reflections/{reflectionId}:
+//   ownerId: string (required, immutable, == request.auth.uid on create, size <= 128)
+//   studentId: string (required, 4-6 digits, size <= 10)
+//   grade, classNum, number: string (required, size <= 4)
+//   studentName: string (required, size 1..40)
+//   lessonId: string (required, size 1..16)
+//   lessonCode: string (required, size 1..32)
+//   weather: string (required, size 1..40)
+//   checks: list (required, size <= 5)
+//   selfLevel: int (required, 1..3)
+//   learned: string (required, size 1..1500)
+//   felt: string (required, size <= 1500)
+//   applyPlan: string (required, size <= 1500)
+//   createdAt: string (required, immutable, size 1..40)
+// - Collection counselingRequests/{requestId}:
+//   ownerId: string (required, immutable, == request.auth.uid on create, size <= 128)
+//   applicantType: string (required, '학생' or '학부모')
+//   studentId: string (required, size 1..10)
+//   grade, classNum: string (required, size 1..4)
+//   studentName: string (required, size 1..40)
+//   parentName: string (required, size <= 40)
+//   category: string (required, size 1..60)
+//   urgency: string (required, size 1..30)
+//   careerClarity: int (required, 1..5)
+//   stressLevel: int (required, 1..5)
+//   preferredDate: string (required, size 1..20)
+//   preferredSlot: string (required, size 1..40)
+//   summary: string (required, size 1..2000)
+//   status: string (required, '접수대기'|'상담예정'|'상담완료', '접수대기' on create, teacher-only mutable)
+//   teacherMemo: string (required, size <= 1000, '' on create, teacher-only mutable)
+//   createdAt: string (required, immutable, size 1..40)
+// - Collection workbenches/{workbenchId}:
+//   ownerId: string (required, immutable, == request.auth.uid on create, size <= 128)
+//   type: string (required, 'why_tree' or 'lean_canvas')
+//   teamName: string (required, size 1..80)
+//   title: string (required, size 1..120)
+//   hmw: string (required, size <= 600)
+//   whySteps: list (required, size <= 5)
+//   blocks: list (required, size <= 9)
+//   updatedAt: string (required, size 1..40)
+// - Collection competencySurveys/{surveyId}:
+//   ownerId: string (required, immutable, == request.auth.uid on create, size <= 128)
+//   studentId: string (required, size 1..10)
+//   studentName: string (required, size 1..40)
+//   scores: list (required, size == 12)
+//   areaAverages: map (required, size <= 6)
+//   createdAt: string (required, immutable, size 1..40)
+// - Collection classProgress/{classKey}:
+//   ownerId: string (required, immutable, size <= 128)
+//   classKey: string (required, immutable, == doc ID, size 1..20)
+//   completedIds: list (required, size <= 40)
+//   memoMap: map (required, size <= 40)
+//   updatedAt: string (required, size 1..40)
+//
+// Access Matrix:
+// - reflections: get/list: owner or teacher(admin); create: authenticated owner; update: owner (immutable ownerId, createdAt); delete: owner or teacher(admin)
+// - counselingRequests: get/list: owner or teacher(admin); create: authenticated owner (status=='접수대기', teacherMemo==''); update: teacher (only status, teacherMemo) or owner (immutable ownerId, createdAt, status, teacherMemo); delete: owner or teacher(admin)
+// - workbenches: get/list: owner or teacher(admin); create: authenticated owner; update: owner (immutable ownerId); delete: owner or teacher(admin)
+// - competencySurveys: get/list: owner or teacher(admin); create: authenticated owner; update: owner (immutable ownerId, createdAt); delete: owner or teacher(admin)
+// - classProgress: get/list/create/update/delete: teacher(admin) only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'khukdr@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidReflection(data) {
+      return data.keys().hasAll([
+          'ownerId', 'studentId', 'grade', 'classNum', 'number', 'studentName',
+          'lessonId', 'lessonCode', 'weather', 'checks', 'selfLevel',
+          'learned', 'felt', 'applyPlan', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'studentId', 'grade', 'classNum', 'number', 'studentName',
+          'lessonId', 'lessonCode', 'weather', 'checks', 'selfLevel',
+          'learned', 'felt', 'applyPlan', 'createdAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.studentId, 4, 10)
+        && data.studentId.matches('^[0-9]{4,6}$')
+        && isValidString(data.grade, 1, 4)
+        && isValidString(data.classNum, 1, 4)
+        && isValidString(data.number, 1, 4)
+        && isValidString(data.studentName, 1, 40)
+        && isValidString(data.lessonId, 1, 16)
+        && isValidString(data.lessonCode, 1, 32)
+        && isValidString(data.weather, 1, 40)
+        && data.checks is list && data.checks.size() <= 5
+        && data.selfLevel is int && data.selfLevel >= 1 && data.selfLevel <= 3
+        && isValidString(data.learned, 1, 1500)
+        && isValidString(data.felt, 0, 1500)
+        && isValidString(data.applyPlan, 0, 1500)
+        && isValidString(data.createdAt, 1, 40);
+    }
+
+    function isValidCounselingRequest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'applicantType', 'studentId', 'grade', 'classNum',
+          'studentName', 'parentName', 'category', 'urgency',
+          'careerClarity', 'stressLevel', 'preferredDate', 'preferredSlot',
+          'summary', 'status', 'teacherMemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'applicantType', 'studentId', 'grade', 'classNum',
+          'studentName', 'parentName', 'category', 'urgency',
+          'careerClarity', 'stressLevel', 'preferredDate', 'preferredSlot',
+          'summary', 'status', 'teacherMemo', 'createdAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && data.applicantType in ['학생', '학부모']
+        && isValidString(data.studentId, 4, 10)
+        && data.studentId.matches('^[0-9]{4,6}$')
+        && isValidString(data.grade, 1, 4)
+        && isValidString(data.classNum, 1, 4)
+        && isValidString(data.studentName, 1, 40)
+        && isValidString(data.parentName, 0, 40)
+        && isValidString(data.category, 1, 60)
+        && isValidString(data.urgency, 1, 30)
+        && data.careerClarity is int && data.careerClarity >= 1 && data.careerClarity <= 5
+        && data.stressLevel is int && data.stressLevel >= 1 && data.stressLevel <= 5
+        && isValidString(data.preferredDate, 1, 20)
+        && isValidString(data.preferredSlot, 1, 40)
+        && isValidString(data.summary, 1, 2000)
+        && data.status in ['접수대기', '상담예정', '상담완료']
+        && isValidString(data.teacherMemo, 0, 1000)
+        && isValidString(data.createdAt, 1, 40);
+    }
+
+    function isValidWorkbench(data) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'teamName', 'title', 'hmw', 'whySteps', 'blocks', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'teamName', 'title', 'hmw', 'whySteps', 'blocks', 'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && data.type in ['why_tree', 'lean_canvas']
+        && isValidString(data.teamName, 1, 80)
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.hmw, 0, 600)
+        && data.whySteps is list && data.whySteps.size() <= 5
+        && data.blocks is list && data.blocks.size() <= 9
+        && isValidString(data.updatedAt, 1, 40);
+    }
+
+    function isValidSurvey(data) {
+      return data.keys().hasAll([
+          'ownerId', 'studentId', 'studentName', 'scores', 'areaAverages', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'studentId', 'studentName', 'scores', 'areaAverages', 'createdAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.studentId, 1, 10)
+        && isValidString(data.studentName, 1, 40)
+        && data.scores is list && data.scores.size() == 12
+        && data.areaAverages is map && data.areaAverages.keys().size() <= 6
+        && isValidString(data.createdAt, 1, 40);
+    }
+
+    function isValidClassProgress(data) {
+      return data.keys().hasAll([
+          'ownerId', 'classKey', 'completedIds', 'memoMap', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'classKey', 'completedIds', 'memoMap', 'updatedAt'
+        ])
+        && isValidString(data.ownerId, 1, 128)
+        && isValidString(data.classKey, 1, 20)
+        && data.classKey.matches('^[a-zA-Z0-9_-]+$')
+        && data.completedIds is list && data.completedIds.size() <= 40
+        && data.memoMap is map && data.memoMap.keys().size() <= 40
+        && isValidString(data.updatedAt, 1, 40);
+    }
+
+    match /reflections/{reflectionId} {
+      allow get, list: if isAdmin() || isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidReflection(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidReflection(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    match /counselingRequests/{requestId} {
+      allow get, list: if isAdmin() || isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == '접수대기'
+        && request.resource.data.teacherMemo == ''
+        && isValidCounselingRequest(request.resource.data);
+      allow update: if isValidCounselingRequest(request.resource.data)
+        && (
+          (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'teacherMemo']))
+          || (isDocOwner() && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'status', 'teacherMemo']))
+        );
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    match /workbenches/{workbenchId} {
+      allow get, list: if isAdmin() || isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidWorkbench(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidWorkbench(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    match /competencySurveys/{surveyId} {
+      allow get, list: if isAdmin() || isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSurvey(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidSurvey(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    match /classProgress/{classKey} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.classKey == classKey
+        && isValidClassProgress(request.resource.data);
+      allow update: if isAdmin()
+        && request.resource.data.classKey == classKey
+        && isValidClassProgress(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'classKey']);
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "Reflection": {
+      "title": "Student Lesson Reflection",
+      "description": "Self-directed lesson reflection submitted by a student with SEL weather and rubric self-check.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4,6}$" },
+        "grade": { "type": "string", "maxLength": 4 },
+        "classNum": { "type": "string", "maxLength": 4 },
+        "number": { "type": "string", "maxLength": 4 },
+        "studentName": { "type": "string", "maxLength": 40 },
+        "lessonId": { "type": "string", "maxLength": 16 },
+        "lessonCode": { "type": "string", "maxLength": 32 },
+        "weather": { "type": "string", "maxLength": 40 },
+        "checks": { "type": "array", "items": { "type": "string" } },
+        "selfLevel": { "type": "integer" },
+        "learned": { "type": "string", "maxLength": 1500 },
+        "felt": { "type": "string", "maxLength": 1500 },
+        "applyPlan": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "studentId",
+        "grade",
+        "classNum",
+        "number",
+        "studentName",
+        "lessonId",
+        "lessonCode",
+        "weather",
+        "checks",
+        "selfLevel",
+        "learned",
+        "felt",
+        "applyPlan",
+        "createdAt"
+      ]
+    },
+    "CounselingRequest": {
+      "title": "Career & Entrepreneurship Counseling Request",
+      "description": "Confidential counseling request submitted by a student or parent and managed by the teacher.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "applicantType": { "type": "string", "maxLength": 10 },
+        "studentId": { "type": "string", "maxLength": 10 },
+        "grade": { "type": "string", "maxLength": 4 },
+        "classNum": { "type": "string", "maxLength": 4 },
+        "studentName": { "type": "string", "maxLength": 40 },
+        "parentName": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 60 },
+        "urgency": { "type": "string", "maxLength": 30 },
+        "careerClarity": { "type": "integer" },
+        "stressLevel": { "type": "integer" },
+        "preferredDate": { "type": "string", "maxLength": 20 },
+        "preferredSlot": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "maxLength": 20 },
+        "teacherMemo": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "applicantType",
+        "studentId",
+        "grade",
+        "classNum",
+        "studentName",
+        "parentName",
+        "category",
+        "urgency",
+        "careerClarity",
+        "stressLevel",
+        "preferredDate",
+        "preferredSlot",
+        "summary",
+        "status",
+        "teacherMemo",
+        "createdAt"
+      ]
+    },
+    "WorkbenchProject": {
+      "title": "Why Tree & Social Lean Canvas Project",
+      "description": "Student or team interactive entrepreneurship canvas saved from the workbench studio.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "maxLength": 20 },
+        "teamName": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 120 },
+        "hmw": { "type": "string", "maxLength": 600 },
+        "whySteps": { "type": "array", "items": { "type": "string" } },
+        "blocks": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "type", "teamName", "title", "hmw", "whySteps", "blocks", "updatedAt"]
+    },
+    "CompetencySurvey": {
+      "title": "E-Career Competency Self-Check",
+      "description": "12-item 4-domain E-Career competency check recorded by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 10 },
+        "studentName": { "type": "string", "maxLength": 40 },
+        "scores": { "type": "array", "items": { "type": "integer" } },
+        "areaAverages": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "studentId", "studentName", "scores", "areaAverages", "createdAt"]
+    },
+    "ClassProgress": {
+      "title": "Teacher Class Lesson Progress",
+      "description": "Per-class 32-session completion checklist and teacher lesson memos.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "classKey": { "type": "string", "maxLength": 20 },
+        "completedIds": { "type": "array", "items": { "type": "string" } },
+        "memoMap": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "classKey", "completedIds", "memoMap", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/reflections/{reflectionId}": {
+      "schema": "Reflection",
+      "description": "Student self-directed lesson reflections (owner CRUD, teacher read all)."
+    },
+    "/counselingRequests/{requestId}": {
+      "schema": "CounselingRequest",
+      "description": "Student and parent counseling requests (owner create/read, teacher read/update status & memo)."
+    },
+    "/workbenches/{workbenchId}": {
+      "schema": "WorkbenchProject",
+      "description": "Saved Why Tree and 9-Block Social Lean Canvas projects (owner CRUD, teacher read all)."
+    },
+    "/competencySurveys/{surveyId}": {
+      "schema": "CompetencySurvey",
+      "description": "Student 4-domain E-Career competency check results (owner CRUD, teacher read all)."
+    },
+    "/classProgress/{classKey}": {
+      "schema": "ClassProgress",
+      "description": "Teacher per-class 32-session progress tracking and lesson notes (teacher CRUD)."
+    }
+  }
+}

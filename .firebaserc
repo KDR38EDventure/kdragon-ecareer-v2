@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "dev-defender-44cnq",
+    "production": "dev-defender-44cnq"
+  }
+}
