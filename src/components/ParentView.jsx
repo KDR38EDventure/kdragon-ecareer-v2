@@ -85,9 +85,12 @@ export default function ParentView() {
             </p>
           </div>
           <div className="retro-card-soft stack-sm" style={{ background: 'var(--bg-card)' }}>
-            <div className="flex-wrap">
-              <img src="/brand/open_book.png" alt="" aria-hidden="true" style={{ width: 34 }} />
-              <span className="fw-800" style={{ color: 'var(--blue)' }}>학교에서 배우는 3가지 약속</span>
+            <div className="flex-between">
+              <div className="flex-wrap">
+                <img src="/brand/open_book.png" alt="" aria-hidden="true" style={{ width: 30 }} />
+                <span className="fw-800" style={{ color: 'var(--blue)' }}>학교에서 배우는 3가지 약속</span>
+              </div>
+              <img src="/brand/mascot_counsel.png" alt="KDRAGON 마음돌봄 마스코트" style={{ width: 76, height: 76, objectFit: 'contain' }} />
             </div>
             {FLOW.map((item) => (
               <div key={item.key} className="text-sm">

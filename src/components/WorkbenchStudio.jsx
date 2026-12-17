@@ -240,7 +240,7 @@ export default function WorkbenchStudio({ compact = false }) {
             </div>
 
             <div className="coach-bubble">
-              <img src="/brand/emblem_icon.png" alt="KDRAGON 코치" className="coach-avatar" />
+              <img src="/brand/mascot_coach.png" alt="KDRAGON 발문 코치 마스코트" className="coach-avatar" style={{ width: 68, height: 68 }} />
               <div className="text-sm">
                 <strong>KDRAGON 작성 팁</strong>
                 <p className="muted" style={{ margin: '4px 0 0' }}>

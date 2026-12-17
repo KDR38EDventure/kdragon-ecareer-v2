@@ -246,7 +246,7 @@ export default function StudentView() {
     <div className="stack-lg">
       {/* Friendly KDRAGON Student Welcome */}
       <section className="coach-bubble no-print" style={{ background: 'linear-gradient(135deg, #FEF7E4, #EBF7F2)' }}>
-        <img src="/brand/emblem_icon.png" alt="KDRAGON 학생 코치" className="coach-avatar" style={{ width: 68, height: 68 }} />
+        <img src="/brand/mascot_coach.png" alt="KDRAGON 학생 코치 마스코트" className="coach-avatar" style={{ width: 82, height: 82 }} />
         <div style={{ flex: 1 }}>
           <div className="flex-wrap" style={{ marginBottom: 4 }}>
             <span className="pixel-tag">STUDENT LAB</span>
@@ -532,7 +532,7 @@ export default function StudentView() {
 
             {coachPrompt && (
               <div className="coach-bubble">
-                <img src="/brand/emblem_icon.png" alt="KDRAGON 코치" className="coach-avatar" />
+                <img src="/brand/mascot_coach.png" alt="KDRAGON 발문 코치 마스코트" className="coach-avatar" style={{ width: 68, height: 68 }} />
                 <div className="text-sm" style={{ whiteSpace: 'pre-line' }}>
                   <strong>KDRAGON 발문 코치의 질문</strong>
                   {'\n• '}
@@ -829,9 +829,14 @@ export default function StudentView() {
           <div className="flex-between" style={{ borderBottom: '2.5px solid var(--crimson)', paddingBottom: 16 }}>
             <div className="flex-wrap" style={{ gap: 14 }}>
               <img
+                src="/brand/mascot_cheer.png"
+                alt="KDRAGON 성장 응원 마스코트"
+                style={{ width: 78, height: 78, objectFit: 'contain' }}
+              />
+              <img
                 src="/brand/seal_badge.png"
                 alt="KDRAGON EDUCATION 공식 인장"
-                style={{ width: 74, height: 74 }}
+                style={{ width: 66, height: 66, objectFit: 'contain' }}
               />
               <div>
                 <span className="pixel-tag">OFFICIAL GROWTH REPORT</span>

@@ -166,7 +166,10 @@ export default function TeacherView({ onOpenLesson }) {
                 <BookOpen size={16} /> 32차시 수업 시작
               </button>
               <button type="button" className="btn btn-green" onClick={() => setRole('student')}>
-                학생 화면 미리보기
+                학생 화면 열기
+              </button>
+              <button type="button" className="btn btn-gold" onClick={() => setRole('about')}>
+                권대륜(DR K) 전체 프로필
               </button>
               <button type="button" className="btn" onClick={() => setSubTab('dashboard')}>
                 <ShieldCheck size={16} /> 교사 관제실
@@ -175,7 +178,10 @@ export default function TeacherView({ onOpenLesson }) {
           </div>
 
           <div className="mascot-stage">
-            <img src="/brand/master_full.png" alt="KDRAGON EDUCATION 마스터 로고" />
+            <img src="/brand/mascot_teacher.png" alt="KDRAGON 교사 마스코트" style={{ width: 155 }} />
+            <div className="text-xs fw-800" style={{ color: 'var(--crimson)', marginBottom: 4 }}>
+              DR K 권대륜 · 교직 18년 · 장관·교육감 표창
+            </div>
             <div className="flex-between" style={{ width: '100%', marginTop: 6 }}>
               <span className="text-xs fw-800">{grade}학년 {classNum}반 진도</span>
               <span className="text-xs fw-800" style={{ color: 'var(--green)' }}>

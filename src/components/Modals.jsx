@@ -66,9 +66,9 @@ export function MindfulModal({ onClose }) {
           }}
         >
           <img
-            src="/brand/emblem_icon.png"
+            src="/brand/mascot_counsel.png"
             alt="KDRAGON 마음챙김 가이드"
-            style={{ width: 82, height: 82, margin: '0 auto 10px' }}
+            style={{ width: 104, height: 104, objectFit: 'contain', margin: '0 auto 10px' }}
           />
           <div
             style={{
@@ -363,7 +363,7 @@ export function LessonDetailModal({ lesson, mode, classKey, onClose, onToast }) 
         {mode === 'gem' && (
           <div className="stack-md">
             <div className="coach-bubble">
-              <img src="/brand/emblem_icon.png" alt="KDRAGON AI 발문 코치" className="coach-avatar" />
+              <img src="/brand/mascot_coach.png" alt="KDRAGON AI 발문 코치 마스코트" className="coach-avatar" style={{ width: 68, height: 68 }} />
               <div>
                 <div className="fw-800" style={{ color: 'var(--crimson)' }}>
                   {stageObj.gemName} (Human-in-the-loop)
