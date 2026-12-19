@@ -1,12 +1,12 @@
 {
   "DEFAULT_LINKS": {
     "sem1Canva": "https://canva.link/3x38dxnfhw7iewa",
-    "sem1Padlet": "https://padlet.com/colossalalarmstudies/2026-ffgaz2aomuqgoaf2",
+    "sem1Padlet": "",
     "sem2Canva": "https://canva.link/i4uuzd8lqxz5vbw",
-    "sem2Padlet": "https://padlet.com/colossalalarmstudies/2-s023oj0r70i3s3lgcb6w",
+    "sem2Padlet": "",
     "cases": {
-      "case-5": "https://padlet.com/colossalalarmstudies/2026-ffgaz2aomuqgoaf2",
-      "case-6": "https://padlet.com/colossalalarmstudies/2026-vrt46gilhq6m0cgv"
+      "case-5": "",
+      "case-6": ""
     },
     "lessons": {
       "1-14": {
@@ -19,11 +19,11 @@
       }
     },
     "community": {
-      "hub": "https://padlet.com/colossalalarmstudies/2026-edventure-season-2-s025ft52webuaf2qdwri",
-      "d1": "https://padlet.com/colossalalarmstudies/2026-edventure-season-2-s025ft52webuaf2qdwri",
-      "d2": "https://padlet.com/colossalalarmstudies/2026-edventure-season-2-s025ft52webuaf2qdwri",
+      "hub": "",
+      "d1": "",
+      "d2": "",
       "d3": "https://gemini.google.com/gem/10eerQ6B4cmGZn74TqXSDb7fqhdFoI44e?usp=sharing",
-      "d4": "https://padlet.com/colossalalarmstudies/2026-edventure-season-2-s025ft52webuaf2qdwri"
+      "d4": ""
     }
   },
   "PERSPECTIVES": [
@@ -1169,28 +1169,28 @@
       "t": "2026 비즈쿨 패스포트 여정",
       "d": "연간 기업가정신 활동 사진과 소감이 날짜별로 쌓인 보드. 조잘조잘 스타트업 데모데이, 장안 비즈톤 칸 포함 (Padlet)",
       "m": "1-15 데모데이 · 연간 활동 기록",
-      "url": "https://padlet.com/colossalalarmstudies/2026-ffgaz2aomuqgoaf2"
+      "url": ""
     },
     {
       "k": "학생 발표물",
       "t": "2학년 비즈쿨 동아리 드림스프레드",
       "d": "개인·모둠 활동지, 캔바 발표자료, 기업가정신 숏폼 영상 (Padlet)",
       "m": "2-09 ~ 2-12",
-      "url": "https://padlet.com/colossalalarmstudies/2-s023oj0r70i3s3lgcb6w"
+      "url": ""
     },
     {
       "k": "학생 발표물",
       "t": "2026 아산 유스프러너 — 가치 쓰는 창업일기",
       "d": "팀별 아이템·문제·해결방법·가격을 정리한 창업일기. Padlet 로그인이 필요합니다 (Padlet)",
       "m": "2-07 ~ 2-09 · 쇼케이스 06",
-      "url": "https://padlet.com/colossalalarmstudies/2026-vrt46gilhq6m0cgv"
+      "url": ""
     },
     {
       "k": "학생 발표물",
       "t": "병뚜껑 업사이클링 기업가정신 숏폼",
       "d": "EDventure 시즌 2 보드 ④ 칸의 학생 제작 숏폼 재편집 영상 (Padlet)",
       "m": "2-07, 2-09 · 쇼케이스 02",
-      "url": "https://padlet.com/colossalalarmstudies/2026-edventure-season-2-s025ft52webuaf2qdwri"
+      "url": ""
     },
     {
       "k": "교사 연수",
@@ -1414,26 +1414,26 @@
   ],
   "DEFAULT_CLASS_LINKS": {
     "2-1": {
-      "padlet": "https://padlet.com/colossalalarmstudies/2-1-89fvulapy3tqr6or"
+      "padlet": ""
     },
     "2-2": {
-      "padlet": "https://padlet.com/colossalalarmstudies/2-2-q671j50rwod42h9s"
+      "padlet": ""
     },
     "2-3": {
-      "padlet": "https://padlet.com/colossalalarmstudies/2-3-i47rvaimvhfgb7lm"
+      "padlet": ""
     }
   },
   "DEFAULT_CLASS_BOARDS": {
     "2-1": [
       {
         "t": "창창 아이디어 스케치",
-        "u": "https://padlet.com/colossalalarmstudies/2-1-g5nkiidvm47f1o05"
+        "u": ""
       }
     ],
     "2-2": [
       {
         "t": "창창 아이디어 스케치",
-        "u": "https://padlet.com/colossalalarmstudies/2-2-t1xkk54xn79ov21b"
+        "u": ""
       }
     ]
   },
