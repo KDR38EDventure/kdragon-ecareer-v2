@@ -4,3 +4,29 @@ node_modules/
 dist/
 *.log
 .DS_Store
+
+# --- v2.2 제로-리크 보강 (2026-12-19) ---
+# 주의: firebase-applet-config.json 은 src/lib/firebase.js 빌드 의존 파일로 추적 유지(키 교체·제한 변경 금지).
+# 저장소 비공개 전환으로 노출 차단. 신규 비밀값 파일은 아래 규칙으로 커밋 차단.
+# 비밀값·환경변수
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*credential*
+service-account*.json
+# 실데이터(명렬표·제출물·내보내기) 커밋 금지 — 비식별 mock_data(S01~S30)만 허용
+*.csv
+*.xlsx
+*.hwp
+*.hwpx
+roster*
+*명렬*
+export_*
+# 빌드·로그·OS
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
