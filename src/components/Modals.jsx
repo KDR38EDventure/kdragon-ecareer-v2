@@ -100,7 +100,14 @@ export function MindfulModal({ onClose }) {
           <button
             type="button"
             className="btn btn-green"
-            onClick={() => setRunning((r) => !r)}
+            onClick={() => {
+              if (seconds === 0) {
+                setSeconds(60);
+                setRunning(true);
+              } else {
+                setRunning((r) => !r);
+              }
+            }}
           >
             {running ? <Pause size={16} /> : <Play size={16} />}
             {running ? '잠시 멈춤' : seconds === 0 ? '다시 시작' : '호흡 시작'}

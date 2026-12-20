@@ -9,6 +9,10 @@ const app = express();
 const distDir = path.join(__dirname, 'dist');
 
 app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => {
